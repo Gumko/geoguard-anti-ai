@@ -8,6 +8,7 @@ GeoGuard Anti-AI brings together well-known Windows privacy hardening rules into
 
 ![GeoGuard Anti-AI Dashboard](docs/screenshot-dashboard.png)
 
+![Deep IP Inspector & Routes Check](docs/screenshot-ip-check.png)
 ---
 
 ## ✨ Features

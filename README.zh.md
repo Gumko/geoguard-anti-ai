@@ -8,6 +8,7 @@ GeoGuard Anti-AI 将社区验证的 Windows 隐私加固规则整合到一个直
 
 ![GeoGuard Anti-AI Dashboard](docs/screenshot-dashboard.png)
 
+![Deep IP Inspector & Routes Check](docs/screenshot-ip-check.png)
 ---
 
 ## ✨ 核心功能

@@ -8,6 +8,7 @@ GeoGuard Anti-AI объединяет проверенные правила пр
 
 ![GeoGuard Anti-AI Dashboard](docs/screenshot-dashboard.png)
 
+![Deep IP Inspector & Routes Check](docs/screenshot-ip-check.png)
 ---
 
 ## ✨ Возможности
