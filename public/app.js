@@ -149,6 +149,7 @@ async function init() {
 }
 
 window.onGeoGuardLangChange = () => {
+  detectBrowserFingerprint();
   renderSplitTable();
   if (state.scan) {
     renderAll();
@@ -485,9 +486,9 @@ function renderAiAndHistory() {
   const proxyCard = proxyEl.closest('.diag-item');
   if (fp.winProxyEnabled || pEnv.length > 0) {
     const parts = [];
-    if (fp.winProxyEnabled) parts.push(`WinINET: ${fp.winProxyServer || 'ВКЛ'}`);
+    if (fp.winProxyEnabled) parts.push(`WinINET: ${fp.winProxyServer || t('proxyOn')}`);
     if (pEnv.length > 0) parts.push(pEnv.join(', '));
-    proxyEl.textContent = `⚠️ Прокси виден: ${parts.join(' | ')}`;
+    proxyEl.textContent = `${t('envProxyVisible')} ${parts.join(' | ')}`;
     proxyEl.style.color = '#facc15';
     if (proxyCard) {
       proxyCard.style.borderColor = 'rgba(234, 179, 8, 0.55)';
@@ -495,7 +496,7 @@ function renderAiAndHistory() {
     }
     setCardFix(proxyEl, t('fixProxyTip'));
   } else {
-    proxyEl.textContent = '🟢 Прокси не задан (чистый режим / TUN)';
+    proxyEl.textContent = t('envProxyClean');
     proxyEl.style.color = '#34d399';
     if (proxyCard) {
       proxyCard.style.borderColor = '';
@@ -513,20 +514,20 @@ function renderAiAndHistory() {
   secRows.push(`
     <div class="mini-row" data-tip="${escapeHtml(t('secTipIoc'))}">
       <div>
-        <div class="mini-row-title">Проверка IoC фейкового расширения Cursor (задача SysMon / ключ svc-telemetry)</div>
-        <div class="mini-row-sub">${(sec.sysMonTaskFound || sec.sshSvcTelemetryFound) ? 'Обнаружены следы вредоносного расширения Anthropic.claude-code 2.1.313!' : 'Подозрительная задача SysMon и SSH-ключ svc-telemetry не найдены'}</div>
+        <div class="mini-row-title">${escapeHtml(t('secIocTitle'))}</div>
+        <div class="mini-row-sub">${escapeHtml((sec.sysMonTaskFound || sec.sshSvcTelemetryFound) ? t('secIocBad') : t('secIocOk'))}</div>
       </div>
-      <span class="pill-sm ${(sec.sysMonTaskFound || sec.sshSvcTelemetryFound) ? 'pill-running' : 'pill-vpn'}">${(sec.sysMonTaskFound || sec.sshSvcTelemetryFound) ? '🔴 УГРОЗА' : '✓ Чисто'}</span>
+      <span class="pill-sm ${(sec.sysMonTaskFound || sec.sshSvcTelemetryFound) ? 'pill-running' : 'pill-vpn'}">${escapeHtml((sec.sysMonTaskFound || sec.sshSvcTelemetryFound) ? t('secThreat') : t('secClean'))}</span>
     </div>
   `);
 
   secRows.push(`
     <div class="mini-row" data-tip="${escapeHtml(t('secTipAllProxy'))}">
       <div>
-        <div class="mini-row-title">Проверка ALL_PROXY bypass (Claude Code 2.1.323+)</div>
-        <div class="mini-row-sub">${sec.allProxyWithoutHttps ? 'Задан ALL_PROXY без HTTPS_PROXY — запросы org/policy могут идти мимо прокси!' : 'Конфликт ALL_PROXY без HTTPS_PROXY не обнаружен'}</div>
+        <div class="mini-row-title">${escapeHtml(t('secAllProxyTitle'))}</div>
+        <div class="mini-row-sub">${escapeHtml(sec.allProxyWithoutHttps ? t('secAllProxyBad') : t('secAllProxyOk'))}</div>
       </div>
-      <span class="pill-sm ${sec.allProxyWithoutHttps ? 'pill-running' : 'pill-vpn'}">${sec.allProxyWithoutHttps ? '⚠️ Риск утечки' : '✓ ОК'}</span>
+      <span class="pill-sm ${sec.allProxyWithoutHttps ? 'pill-running' : 'pill-vpn'}">${escapeHtml(sec.allProxyWithoutHttps ? t('secLeakRisk') : t('secOk'))}</span>
     </div>
   `);
 
@@ -534,10 +535,10 @@ function renderAiAndHistory() {
   secRows.push(`
     <div class="mini-row" data-tip="${escapeHtml(t('secTipAuthFiles'))}">
       <div>
-        <div class="mini-row-title">Локальные файлы конфигов/токенов ИИ (~/.claude.json, settings.local.json, ~/.codex/auth.json)</div>
-        <div class="mini-row-sub">${authFiles.length > 0 ? `Найдено: ${escapeHtml(authFiles.join(', '))} — берегите от стиллеров, Git-коммитов и сторонних обёрток (T3 Code)` : 'Открытые файлы токенов Claude/Codex в профиле не найдены'}</div>
+        <div class="mini-row-title">${escapeHtml(t('secAuthTitle'))}</div>
+        <div class="mini-row-sub">${escapeHtml(authFiles.length > 0 ? t('secAuthFound', { list: authFiles.join(', ') }) : t('secAuthOk'))}</div>
       </div>
-      <span class="pill-sm ${authFiles.length > 0 ? 'pill-warn' : 'pill-muted'}">${authFiles.length > 0 ? `${authFiles.length} файл(а)` : 'Нет'}</span>
+      <span class="pill-sm ${authFiles.length > 0 ? 'pill-warn' : 'pill-muted'}">${escapeHtml(authFiles.length > 0 ? t('secFilesCount', { n: authFiles.length }) : t('secNone'))}</span>
     </div>
   `);
 
@@ -545,10 +546,10 @@ function renderAiAndHistory() {
   secRows.push(`
     <div class="mini-row" data-tip="${escapeHtml(t('secTipSkills'))}">
       <div>
-        <div class="mini-row-title">Скрытая инъекция скиллов (Coze CLI → ~/.claude/skills, ~/.agents/skills)</div>
-        <div class="mini-row-sub">${injSkills.length > 0 ? `Обнаружены: ${escapeHtml(injSkills.join(', '))}` : 'Посторонние инъекции скиллов Coze не обнаружены'}</div>
+        <div class="mini-row-title">${escapeHtml(t('secSkillsTitle'))}</div>
+        <div class="mini-row-sub">${escapeHtml(injSkills.length > 0 ? t('secSkillsFound', { list: injSkills.join(', ') }) : t('secSkillsOk'))}</div>
       </div>
-      <span class="pill-sm ${injSkills.length > 0 ? 'pill-warn' : 'pill-vpn'}">${injSkills.length > 0 ? '⚠️ Найдено' : '✓ Чисто'}</span>
+      <span class="pill-sm ${injSkills.length > 0 ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(injSkills.length > 0 ? t('secFoundPill') : t('secClean'))}</span>
     </div>
   `);
 
@@ -556,10 +557,10 @@ function renderAiAndHistory() {
   secRows.push(`
     <div class="mini-row" data-tip="${escapeHtml(t('secTipPorts'))}">
       <div>
-        <div class="mini-row-title">Открытые наружу (0.0.0.0) локальные ИИ-шлюзы и Docker (Ollama / LiteLLM / OpenWebUI / 2375)</div>
-        <div class="mini-row-sub">${expPorts.length > 0 ? `Слушают на всех интерфейсах: ${escapeHtml(expPorts.join(', '))} — привяжите к 127.0.0.1!` : 'Открытых наружу локальных ИИ-шлюзов и Docker API не найдено'}</div>
+        <div class="mini-row-title">${escapeHtml(t('secPortsTitle'))}</div>
+        <div class="mini-row-sub">${escapeHtml(expPorts.length > 0 ? t('secPortsFound', { list: expPorts.join(', ') }) : t('secPortsOk'))}</div>
       </div>
-      <span class="pill-sm ${expPorts.length > 0 ? 'pill-running' : 'pill-vpn'}">${expPorts.length > 0 ? `🔴 ${expPorts.length} открыт(о)` : '✓ Чисто'}</span>
+      <span class="pill-sm ${expPorts.length > 0 ? 'pill-running' : 'pill-vpn'}">${escapeHtml(expPorts.length > 0 ? t('secExposedCount', { n: expPorts.length }) : t('secClean'))}</span>
     </div>
   `);
 
@@ -568,12 +569,12 @@ function renderAiAndHistory() {
   const apps = (state.aiAudit && state.aiAudit.aiApps) || [];
   const installedApps = apps.filter((a) => a.installed || a.running);
   if (installedApps.length === 0) {
-    aiEl.innerHTML = `<div class="muted small">Установленных Desktop ИИ-приложений (Claude, ChatGPT, Cursor и др.) не обнаружено.</div>`;
+    aiEl.innerHTML = `<div class="muted small">${escapeHtml(t('aiAppsEmpty'))}</div>`;
   } else {
     aiEl.innerHTML = installedApps.map((app) => {
       const connText = app.activeConnections && app.activeConnections.length > 0
-        ? `Активные TCP-соединения: ${app.activeConnections.slice(0, 3).join(', ')}`
-        : (app.running ? 'Запущено (нет активных внешних TCP)' : 'Установлено на ПК (сейчас не запущено)');
+        ? t('aiAppActiveConn', { list: app.activeConnections.slice(0, 3).join(', ') })
+        : (app.running ? t('aiAppRunningNoTcp') : t('aiAppInstalledIdle'));
       return `
         <div class="mini-row">
           <div>
@@ -581,7 +582,7 @@ function renderAiAndHistory() {
             <div class="mini-row-sub">${escapeHtml(connText)}</div>
           </div>
           <span class="pill-sm ${app.running ? 'pill-running' : 'pill-installed'}">
-            ${app.running ? '● Запущено' : 'Установлено'}
+            ${escapeHtml(app.running ? t('aiAppRunningPill') : t('aiAppInstalledPill'))}
           </span>
         </div>
       `;
@@ -590,12 +591,14 @@ function renderAiAndHistory() {
 
   const history = (state.aiAudit && state.aiAudit.locationHistory) || [];
   if (history.length === 0) {
-    histEl.innerHTML = `<div class="muted small">В журнале Windows ConsentStore нет программ с доступом к геолокации.</div>`;
+    histEl.innerHTML = `<div class="muted small">${escapeHtml(t('locHistEmpty'))}</div>`;
   } else {
+    const curLang = window.GeoI18n ? window.GeoI18n.getLang() : 'en';
+    const locLocale = curLang === 'zh' ? 'zh-CN' : (curLang === 'en' ? 'en-US' : 'ru-RU');
     histEl.innerHTML = history.slice(0, 15).map((h) => {
       const dateStr = h.currentlyActive
-        ? '🔴 Использует геолокацию прямо сейчас!'
-        : (h.lastUsedAt ? `Последний запрос: ${new Date(h.lastUsedAt).toLocaleString('ru-RU')}` : 'Разрешение выдано (запросов не зафиксировано)');
+        ? t('locHistActiveNow')
+        : (h.lastUsedAt ? t('locHistLastUsed', { date: new Date(h.lastUsedAt).toLocaleString(locLocale) }) : t('locHistAllowedNoReq'));
       return `
         <div class="mini-row">
           <div>
@@ -614,17 +617,17 @@ function renderAiAndHistory() {
 function renderInstalledBrowsers() {
   const el = document.getElementById('installedBrowsersList');
   if (!state.browsers || state.browsers.length === 0) {
-    el.innerHTML = `<div class="muted small">Браузеры не обнаружены.</div>`;
+    el.innerHTML = `<div class="muted small">${escapeHtml(t('browsersEmpty'))}</div>`;
     return;
   }
   el.innerHTML = state.browsers.map((b) => `
     <div class="mini-row">
       <div>
         <div class="mini-row-title">${escapeHtml(b.name)}</div>
-        <div class="mini-row-sub">${b.installed ? `Версия: ${escapeHtml(b.version || 'установлен')}` : 'Не установлен на этом ПК'}</div>
+        <div class="mini-row-sub">${b.installed ? escapeHtml(t('browserVersion', { ver: b.version || t('browserInstalledFallback') })) : escapeHtml(t('browserNotInstalled'))}</div>
       </div>
       <span class="pill-sm ${b.installed ? 'pill-installed' : 'pill-muted'}">
-        ${b.installed ? 'Установлен' : 'Нет'}
+        ${escapeHtml(b.installed ? t('browserInstalledPill') : t('browserNoPill'))}
       </span>
     </div>
   `).join('');
@@ -632,7 +635,7 @@ function renderInstalledBrowsers() {
 
 function detectBrowserFingerprint() {
   try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Не определён';
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || t('fpTzUnknown');
     const offsetMin = -new Date().getTimezoneOffset();
     const offsetHrs = offsetMin / 60;
     document.getElementById('fpTimezone').textContent = `${tz} (UTC${offsetHrs >= 0 ? '+' : ''}${offsetHrs})`;
@@ -640,20 +643,20 @@ function detectBrowserFingerprint() {
 
   const langs = (navigator.languages || [navigator.language]).join(', ');
   const sampleDate = new Date().toLocaleDateString();
-  document.getElementById('fpLanguages').textContent = `${langs} • дата: ${sampleDate}`;
+  document.getElementById('fpLanguages').textContent = `${langs} • ${t('fpDatePrefix')} ${sampleDate}`;
 
   const cores = navigator.hardwareConcurrency || '?';
-  const mem = navigator.deviceMemory ? `${navigator.deviceMemory} ГБ RAM` : '';
+  const mem = navigator.deviceMemory ? `${navigator.deviceMemory} ${t('fpGbRam')}` : '';
   const scr = `${screen.width}×${screen.height}`;
-  document.getElementById('fpHardware').textContent = `${cores} потоков${mem ? ' • ' + mem : ''} • ${scr}`;
+  document.getElementById('fpHardware').textContent = `${cores} ${t('fpThreads')}${mem ? ' • ' + mem : ''} • ${scr}`;
 
   try {
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-    let gpuText = 'WebGL отключён';
+    let gpuText = t('fpWebglOff');
     if (gl) {
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      gpuText = (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || 'Скрыто';
+      gpuText = (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || t('fpHidden');
     }
     // Lightweight Canvas 2D hash
     const c2 = document.createElement('canvas');
@@ -668,15 +671,15 @@ function detectBrowserFingerprint() {
     const hexHash = (hash >>> 0).toString(16).padStart(8, '0');
     document.getElementById('fpGpu').textContent = `${gpuText} • Canvas #${hexHash}`;
   } catch (_) {
-    document.getElementById('fpGpu').textContent = 'Скрыто';
+    document.getElementById('fpGpu').textContent = t('fpHidden');
   }
 
   if (navigator.permissions && navigator.permissions.query) {
     navigator.permissions.query({ name: 'geolocation' }).then((p) => {
-      const map = { granted: '🔴 Разрешено (granted)', prompt: '🟡 Запрашивает (prompt)', denied: '🟢 Заблокировано (denied)' };
+      const map = { granted: t('fpGeoGranted'), prompt: t('fpGeoPrompt'), denied: t('fpGeoDenied') };
       document.getElementById('fpGeoPerm').textContent = map[p.state] || p.state;
     }).catch(() => {
-      document.getElementById('fpGeoPerm').textContent = 'Недоступно';
+      document.getElementById('fpGeoPerm').textContent = t('fpUnavailable');
     });
   }
 }
@@ -741,15 +744,17 @@ async function runWebRtcTest() {
 function renderNetworkDiagnostics() {
   const d = state.scan.diagnostics;
   const net = state.networkDeep;
+  const curLang = window.GeoI18n ? window.GeoI18n.getLang() : 'en';
+  const locLocale = curLang === 'zh' ? 'zh-CN' : (curLang === 'en' ? 'en-US' : 'ru-RU');
 
-  document.getElementById('lastScanned').textContent = `Обновлено: ${new Date(state.scan.scannedAt).toLocaleTimeString('ru-RU')}`;
+  document.getElementById('lastScanned').textContent = t('netUpdatedAt', { time: new Date(state.scan.scannedAt).toLocaleTimeString(locLocale) });
   document.getElementById('diagGeo').innerHTML = `${flagHtml(d.geoName)}${escapeHtml(d.geoName || '—')} (GeoID: ${escapeHtml(d.geoNation || '—')}) • ${escapeHtml(d.timeZoneId || '—')}`;
-  document.getElementById('diagOs').textContent = `${d.osCaption || 'Windows'} (сборка ${d.osBuild || '—'})`;
+  document.getElementById('diagOs').textContent = `${d.osCaption || 'Windows'} (${t('netOsBuild', { build: d.osBuild || '—' })})`;
 
   // Cache
   const cache = d.lfsvcCache || { fileCount: 0, totalBytes: 0 };
   document.getElementById('diagCache').textContent =
-    cache.fileCount > 0 ? `${cache.fileCount} файл(ов) • ${(cache.totalBytes / 1024).toFixed(1)} КБ` : 'Пуст (0 файлов)';
+    cache.fileCount > 0 ? t('netCacheFiles', { n: cache.fileCount, kb: (cache.totalBytes / 1024).toFixed(1) }) : t('netCacheEmpty');
   document.getElementById('btnClearCache').classList.toggle('hidden', cache.fileCount === 0);
 
   if (!net) return;
@@ -757,10 +762,10 @@ function renderNetworkDiagnostics() {
   // Wi-Fi BSSID
   const bssidEl = document.getElementById('diagBssid');
   if (net.nearbyBssids > 0) {
-    bssidEl.textContent = `Видно ${net.nearbyBssids} точек доступа (риск триангуляции)`;
+    bssidEl.textContent = t('netBssidFound', { n: net.nearbyBssids });
     bssidEl.style.color = '#f87171';
   } else {
-    bssidEl.textContent = '0 видимых BSSID (Wi-Fi выключен или нет адаптера)';
+    bssidEl.textContent = t('netBssidClean');
     bssidEl.style.color = '#34d399';
   }
 
@@ -768,25 +773,25 @@ function renderNetworkDiagnostics() {
   const btEl = document.getElementById('diagBluetooth');
   const activeBt = (net.bluetooth || []).filter((b) => b.status === 'OK');
   if (activeBt.length > 0) {
-    btEl.textContent = `Активен (${activeBt.map((b) => b.name).join(', ')})`;
+    btEl.textContent = t('netBtActive', { list: activeBt.map((b) => b.name).join(', ') });
     btEl.style.color = '#facc15';
   } else {
-    btEl.textContent = 'Выключен или не обнаружен';
+    btEl.textContent = t('netBtOff');
     btEl.style.color = '#34d399';
   }
 
   // Adapters & DNS
   const adEl = document.getElementById('diagAdapters');
   if (!net.adapters || net.adapters.length === 0) {
-    adEl.innerHTML = `<div class="muted small">Активные сетевые адаптеры не найдены.</div>`;
+    adEl.innerHTML = `<div class="muted small">${escapeHtml(t('netAdaptersEmpty'))}</div>`;
   } else {
     adEl.innerHTML = net.adapters.map((a) => `
       <div class="mini-row">
         <div>
           <div class="mini-row-title">${escapeHtml(a.adapter)}</div>
-          <div class="mini-row-sub">DNS: ${escapeHtml((a.servers || []).join(', ') || 'Авто (DHCP)')}</div>
+          <div class="mini-row-sub">DNS: ${escapeHtml((a.servers || []).join(', ') || t('netDnsAuto'))}</div>
         </div>
-        <span class="pill-sm ${a.isVpn ? 'pill-vpn' : 'pill-muted'}">${a.isVpn ? '🛡️ VPN/Tun' : 'Обычный'}</span>
+        <span class="pill-sm ${a.isVpn ? 'pill-vpn' : 'pill-muted'}">${escapeHtml(a.isVpn ? '🛡️ VPN/Tun' : t('netAdapterNormal'))}</span>
       </div>
     `).join('');
   }
@@ -799,20 +804,20 @@ function renderNetworkDiagnostics() {
     rows.push(`
       <div class="mini-row">
         <div>
-          <div class="mini-row-title warn-text">⚠️ Активен публичный IPv6 (${net.globalIpv6.length})</div>
+          <div class="mini-row-title warn-text">${escapeHtml(t('netIpv6Active', { n: net.globalIpv6.length }))}</div>
           <div class="mini-row-sub">${escapeHtml(net.globalIpv6.map((x) => `${x.interface}: ${x.address}`).join('; '))}</div>
         </div>
-        <span class="pill-sm pill-running">Риск утечки</span>
+        <span class="pill-sm pill-running">${escapeHtml(t('secLeakRisk').replace('⚠️ ', ''))}</span>
       </div>
     `);
   } else {
     rows.push(`
       <div class="mini-row">
         <div>
-          <div class="mini-row-title ok-text">🟢 Публичный IPv6 не обнаружен</div>
-          <div class="mini-row-sub">Утечка IPv6 мимо IPv4-VPN маловероятна</div>
+          <div class="mini-row-title ok-text">${escapeHtml(t('netIpv6CleanTitle'))}</div>
+          <div class="mini-row-sub">${escapeHtml(t('netIpv6CleanSub'))}</div>
         </div>
-        <span class="pill-sm pill-vpn">ОК</span>
+        <span class="pill-sm pill-vpn">${escapeHtml(t('secOk').replace('✓ ', ''))}</span>
       </div>
     `);
   }
@@ -820,7 +825,7 @@ function renderNetworkDiagnostics() {
   rows.push(`
     <div class="mini-row">
       <div>
-        <div class="mini-row-title">NTP-сервер времени</div>
+        <div class="mini-row-title">${escapeHtml(t('netNtpTitle'))}</div>
         <div class="mini-row-sub">${escapeHtml(net.ntpServer)}</div>
       </div>
     </div>
@@ -830,10 +835,10 @@ function renderNetworkDiagnostics() {
   rows.push(`
     <div class="mini-row">
       <div>
-        <div class="mini-row-title">Сохранённые Wi-Fi профили (SSID): ${profs.length}</div>
-        <div class="mini-row-sub">${profs.length > 0 ? escapeHtml(profs.slice(0, 8).join(', ')) : 'Нет сохранённых Wi-Fi сетей'}</div>
+        <div class="mini-row-title">${escapeHtml(t('netWifiProfilesTitle', { n: profs.length }))}</div>
+        <div class="mini-row-sub">${profs.length > 0 ? escapeHtml(profs.slice(0, 8).join(', ')) : escapeHtml(t('netWifiProfilesEmpty'))}</div>
       </div>
-      ${profs.length > 0 ? '<span class="pill-sm pill-warn">История мест</span>' : ''}
+      ${profs.length > 0 ? `<span class="pill-sm pill-warn">${escapeHtml(t('netWifiLocationHistory'))}</span>` : ''}
     </div>
   `);
 
@@ -1142,9 +1147,9 @@ function renderSplitTable() {
   const testedList = Object.values(state.splitResults);
   const distinctIps = new Set(testedList.filter((r) => r.reachable && r.ip).map((r) => r.ip));
   if (testedList.length === 0) {
-    summaryEl.textContent = 'Двойной клик по строке для точечного теста';
+    summaryEl.textContent = t('splitSummaryIdle');
   } else {
-    summaryEl.textContent = `Проверено: ${testedList.length}/${state.splitDefs.length} • Уникальных IP: ${distinctIps.size}`;
+    summaryEl.textContent = t('splitSummaryStats', { tested: testedList.length, total: state.splitDefs.length, ips: distinctIps.size });
   }
 
   tbody.innerHTML = state.splitDefs.map((def) => {
@@ -1154,7 +1159,7 @@ function renderSplitTable() {
 
     let ipCell = `<span class="muted">${escapeHtml(t('notTested'))}</span>`;
     let geoCell = `<span class="muted">—</span>`;
-    let latCell = `<button class="btn-recheck" data-svc-id="${def.id}" title="Check">↻</button>`;
+    let latCell = `<button class="btn-recheck" data-svc-id="${def.id}" title="${escapeHtml(t('splitRetryTitle'))}">↻</button>`;
 
     if (isBusy) {
       ipCell = `<span style="color:var(--accent)">${escapeHtml(t('testing'))}</span>`;
@@ -1162,24 +1167,24 @@ function renderSplitTable() {
       if (res.apiResult) {
         ipCell = `<span>${escapeHtml(res.apiResult.label)}</span>`;
         geoCell = `<span class="muted">HTTP ${res.apiResult.code || '—'}</span>`;
-        latCell = `<span class="muted">${res.latencyMs} мс</span> <button class="btn-recheck" data-svc-id="${def.id}" title="Повторить">↻</button>`;
+        latCell = `<span class="muted">${res.latencyMs} ${escapeHtml(t('msUnit'))}</span> <button class="btn-recheck" data-svc-id="${def.id}" title="${escapeHtml(t('splitRetryTitle'))}">↻</button>`;
       } else if (!res.reachable) {
-        ipCell = `<span class="warn-text">✕ ${escapeHtml(res.errorReason || 'Недоступен / таймаут')}</span>`;
+        ipCell = `<span class="warn-text">✕ ${escapeHtml(res.errorReason || t('splitUnreachable'))}</span>`;
         geoCell = `<span class="muted">—</span>`;
-        latCell = `<button class="btn-recheck" data-svc-id="${def.id}" title="Повторить">↻</button>`;
+        latCell = `<button class="btn-recheck" data-svc-id="${def.id}" title="${escapeHtml(t('splitRetryTitle'))}">↻</button>`;
       } else {
         const cc = (res.geo && res.geo.countryCode) || res.loc || '';
-        ipCell = `${flagHtml(cc)}<span class="ip-mono">${escapeHtml(res.ip)}</span>${res.restricted ? ' <span class="pill-sm pill-running">Блок</span>' : ''}`;
+        ipCell = `${flagHtml(cc)}<span class="ip-mono">${escapeHtml(res.ip)}</span>${res.restricted ? ` <span class="pill-sm pill-running">${escapeHtml(t('splitBlocked'))}</span>` : ''}`;
         const geoParts = res.geo
           ? [res.geo.country, res.geo.region, res.geo.city, res.geo.isp].filter(Boolean).join(', ')
-          : `Страна: ${res.loc || '—'} • Узел CF: ${res.colo || '—'}`;
+          : t('splitGeoFallback', { cc: res.loc || '—', colo: res.colo || '—' });
         geoCell = `<span>${escapeHtml(geoParts)}</span>`;
-        latCell = `<span class="muted">${res.latencyMs} мс</span> <button class="btn-recheck" data-svc-id="${def.id}" title="Повторить">↻</button>`;
+        latCell = `<span class="muted">${res.latencyMs} ${escapeHtml(t('msUnit'))}</span> <button class="btn-recheck" data-svc-id="${def.id}" title="${escapeHtml(t('splitRetryTitle'))}">↻</button>`;
       }
     }
 
     return `
-      <tr class="split-row ${isBusy ? 'testing' : ''}" data-svc-id="${def.id}" title="Двойной клик для проверки только ${escapeHtml(def.label)}">
+      <tr class="split-row ${isBusy ? 'testing' : ''}" data-svc-id="${def.id}" title="${escapeHtml(t('splitRowTitle', { label: def.label }))}">
         <td><strong>${escapeHtml(def.label)}</strong><span class="${tagCls}">${escapeHtml(def.tag)}</span></td>
         <td>${ipCell}</td>
         <td>${geoCell}</td>
@@ -1266,7 +1271,7 @@ async function handleIpDeepCheck() {
 
     if (r.ip) {
       inputEl.value = r.ip;
-      inputEl.placeholder = 'Введите любой IP-адрес для проверки';
+      inputEl.placeholder = t('ipInputPlaceholder');
     }
 
     let trustCls = 'good';
@@ -1276,20 +1281,35 @@ async function handleIpDeepCheck() {
     else if (r.trustScore < 85) { trustCls = 'mid'; trustWord = t('trustWordMid'); }
 
     const originHtml = r.isBroadcast
-      ? `<span style="color:#facc15">🟡 Бродкаст IP: ${flagHtml(r.asnCountry)}${escapeHtml(r.asnCountry)} → ${flagHtml(r.geoCountry)}${escapeHtml(r.geoCountry)}</span>`
-      : `<span class="ok-text">🟢 Нативный IP (${flagHtml(r.geoCountry)}${escapeHtml(r.geoCountry || '—')})</span>`;
+      ? `<span style="color:#facc15">${escapeHtml(t('ipBroadcast'))} ${flagHtml(r.asnCountry)}${escapeHtml(r.asnCountry)} → ${flagHtml(r.geoCountry)}${escapeHtml(r.geoCountry)}</span>`
+      : `<span class="ok-text">${escapeHtml(t('ipNative'))} (${flagHtml(r.geoCountry)}${escapeHtml(r.geoCountry || '—')})</span>`;
 
-    const ptrText = r.ptrHosts && r.ptrHosts.length > 0 ? r.ptrHosts.join(', ') : 'Отсутствует (нет PTR)';
+    const ptrText = r.ptrHosts && r.ptrHosts.length > 0 ? r.ptrHosts.join(', ') : t('ptrMissing');
     const ptrHint = r.hostingHint
-      ? '⚠️ Имя rDNS выдаёт хостинг/VPS/VPN — антифрод легко это видит!'
-      : 'Обратная DNS-запись IP (часто выдаёт VPS/провайдера)';
+      ? t('ptrHostingHint')
+      : t('ptrNormalHint');
+
+    const flagMap = new Map((r.flags || []).map((f) => [f.key, f]));
+    const localizedUsage = flagMap.get('tor')?.detected
+      ? t('usage_tor')
+      : (flagMap.get('vpn')?.detected || flagMap.get('proxy')?.detected)
+        ? t('usage_vpn')
+        : flagMap.get('datacenter')?.detected
+          ? t('usage_datacenter')
+          : flagMap.get('mobile')?.detected
+            ? t('usage_mobile')
+            : flagMap.get('satellite')?.detected
+              ? t('usage_satellite')
+              : t('usage_residential');
 
     const flagsHtml = (r.flags || []).map((f) => {
       const cls = f.detected
         ? (f.severity === 'bad' ? 'pill-running' : (f.severity === 'warn' ? 'pill-warn' : 'pill-installed'))
         : 'pill-muted';
       const icon = f.detected ? (f.severity === 'info' ? 'ℹ️' : '⚠️') : '✓';
-      return `<span class="pill-sm ${cls}">${icon} ${escapeHtml(f.label)}: ${f.detected ? 'ДА' : 'Нет'}</span>`;
+      let lbl = t('flag_' + f.key);
+      if (f.key === 'vpn' && r.vpnService) lbl = `VPN (${r.vpnService})`;
+      return `<span class="pill-sm ${cls}">${icon} ${escapeHtml(lbl)}: ${escapeHtml(f.detected ? t('yes') : t('no'))}</span>`;
     }).join('');
 
     const geoRowsHtml = (r.geoSources || []).map((g) => `
@@ -1299,74 +1319,94 @@ async function handleIpDeepCheck() {
         <td>${escapeHtml(g.region || '—')}</td>
         <td>${escapeHtml(g.city || '—')}</td>
         <td class="ip-mono">${escapeHtml(g.coords || '—')}</td>
-        <td>${escapeHtml(g.timezone || '—')}</td>
+        <td>${escapeHtml(g.timezone === 'Регистрация RIR' ? t('geoRirReg') : (g.timezone || '—'))}</td>
       </tr>
     `).join('');
 
+    const dnsblCatMap = {
+      'Спам': 'dnsblCatSpam',
+      'Репутация': 'dnsblCatRep',
+      'Ботнеты': 'dnsblCatBotnet',
+      'Вредоносный код': 'dnsblCatMalware',
+      'Агент/Tor': 'dnsblCatTor'
+    };
     const blHtml = (r.blacklists || []).map((b) => `
       <div class="dnsbl-card ${b.listed ? 'dnsbl-hit' : ''}">
         <div class="dnsbl-top">
           <strong>${escapeHtml(b.name)}</strong>
-          <span class="pill-sm ${b.listed ? 'pill-running' : 'pill-vpn'}">${b.listed ? '🔴 В списке' : 'Чисто'}</span>
+          <span class="pill-sm ${b.listed ? 'pill-running' : 'pill-vpn'}">${escapeHtml(b.listed ? t('listed') : t('clean'))}</span>
         </div>
         <div class="dnsbl-zone">${escapeHtml(b.zone)}</div>
         <div class="dnsbl-foot">
-          <span class="dnsbl-cat">${escapeHtml(b.cat || 'DNSBL')}</span>
-          <span class="muted small">${b.ms != null ? `${b.ms} мс` : ''}</span>
+          <span class="dnsbl-cat">${escapeHtml(dnsblCatMap[b.cat] ? t(dnsblCatMap[b.cat]) : (b.cat || 'DNSBL'))}</span>
+          <span class="muted small">${b.ms != null ? `${b.ms} ${escapeHtml(t('msUnit'))}` : ''}</span>
         </div>
       </div>
     `).join('');
 
     const portsBadges = (r.openPorts || []).map((p) => `
       <span class="pill-sm ${p.open ? 'pill-warn' : 'pill-muted'}">
-        ${p.open ? '🔓 Открыт' : '🔒 Закрыт'} ${escapeHtml(p.label)}
+        ${escapeHtml(p.open ? t('portOpen') : t('portClosed'))} ${escapeHtml(p.label)}
       </span>
     `).join('');
     const portsNote = r.tunProxyPortArtifact
-      ? `<div class="muted small mt-6">ℹ️ Все 7 портов ответили мгновенно — скорее всего, локальный VPN/TUN-адаптер перехватывает TCP-соединения до отправки.</div>`
+      ? `<div class="muted small mt-6">${escapeHtml(t('portsTunNote'))}</div>`
       : '';
     const portsHtml = `<div class="apps-list" style="margin-top:8px;">${portsBadges}</div>${portsNote}`;
 
-    const hb = r.humanBot || { humanPercent: 95, botPercent: 5, verdict: 'Живой трафик', reasons: [] };
+    const hb = r.humanBot || { humanPercent: 95, botPercent: 5, reasons: [] };
+    const hbVerdict = hb.humanPercent >= 75
+      ? t('hbVerdictHuman')
+      : (hb.humanPercent >= 45 ? t('hbVerdictMixed') : t('hbVerdictBot'));
+    const hbReasons = [];
+    if (flagMap.get('datacenter')?.detected) hbReasons.push(t('reason_datacenter'));
+    if (flagMap.get('vpn')?.detected) hbReasons.push(t('reason_vpn'));
+    if (flagMap.get('proxy')?.detected) hbReasons.push(t('reason_proxy'));
+    if (flagMap.get('crawler')?.detected) hbReasons.push(t('reason_crawler'));
+    if (flagMap.get('tor')?.detected) hbReasons.push(t('reason_tor'));
+    if (flagMap.get('abuser')?.detected) hbReasons.push(t('reason_abuser'));
+    if ((r.blHits || 0) > 0) hbReasons.push(t('reason_dnsbl', { n: r.blHits, add: Math.min(30, r.blHits * 10) }));
+    if (r.isBroadcast) hbReasons.push(t('reason_broadcast'));
+    if (r.hostingHint) hbReasons.push(t('reason_hostingHint'));
     const humanBotHtml = `
       <div class="sub-box">
         <div class="section-head" style="margin-bottom:8px;">
-          <span class="diag-title">🤖 Поток «Человек vs Бот» (расчётная оценка по типу ASN и рискам)</span>
-          <span class="muted small">${escapeHtml(hb.verdict)}</span>
+          <span class="diag-title">${escapeHtml(t('hbTitle'))}</span>
+          <span class="muted small">${escapeHtml(hbVerdict)}</span>
         </div>
         <div class="hb-bar">
-          <div class="hb-human" style="width:${hb.humanPercent}%">👤 Человек ${hb.humanPercent}%</div>
-          <div class="hb-bot" style="width:${hb.botPercent}%">🤖 Бот ${hb.botPercent}%</div>
+          <div class="hb-human" style="width:${hb.humanPercent}%">${escapeHtml(t('hbHumanLabel', { n: hb.humanPercent }))}</div>
+          <div class="hb-bot" style="width:${hb.botPercent}%">${escapeHtml(t('hbBotLabel', { n: hb.botPercent }))}</div>
         </div>
         <div class="muted small mt-6">
-          ${hb.reasons && hb.reasons.length > 0 ? `Факторы риска: ${escapeHtml(hb.reasons.join(' • '))}` : 'Факторов бот-трафика не обнаружено (чистый резидентский профиль).'}
+          ${hbReasons.length > 0 ? escapeHtml(t('hbReasonsPrefix', { reasons: hbReasons.join(' • ') })) : escapeHtml(t('hbCleanResidential'))}
         </div>
       </div>
     `;
 
     const asnBgpHtml = `
       <div class="sub-box">
-        <span class="diag-title">🏢 ASN / Оператор (Перевозчик) и Топология BGP (RIPE Stat)</span>
+        <span class="diag-title">${escapeHtml(t('asnBgpTitle'))}</span>
         <div class="diag-grid mt-6">
           <div class="diag-item">
-            <span class="diag-title">Автономная система и Владелец</span>
+            <span class="diag-title">${escapeHtml(t('asnSystemOwner'))}</span>
             <strong><span class="ip-mono">${escapeHtml(r.asn.asn)}</span> • ${escapeHtml((r.bgp && r.bgp.holder) || r.asn.org || '—')}</strong>
-            <span class="diag-hint">${flagHtml(r.asnCountry || r.geoCountry)}Страна ASN: ${escapeHtml(r.asnCountry || r.geoCountry || '—')} • Тип: ${escapeHtml(r.company.type || '—')}${r.company.abuserScore ? ` • Abuse: ${escapeHtml(r.company.abuserScore)}` : ''}</span>
+            <span class="diag-hint">${flagHtml(r.asnCountry || r.geoCountry)}${escapeHtml(t('asnCountryLabel'))} ${escapeHtml(r.asnCountry || r.geoCountry || '—')} • ${escapeHtml(t('asnTypeLabel'))} ${escapeHtml(r.company.type || '—')}${r.company.abuserScore ? ` • Abuse: ${escapeHtml(r.company.abuserScore)}` : ''}</span>
           </div>
           <div class="diag-item">
-            <span class="diag-title">Префикс BGP и Маршруты (RIS)</span>
+            <span class="diag-title">${escapeHtml(t('asnPrefixTitle'))}</span>
             <strong class="ip-mono">${escapeHtml((r.bgp && r.bgp.prefix) || r.asn.route || '—')}</strong>
-            <span class="diag-hint">${r.bgp && r.bgp.risPeersSeeing != null ? `Наблюдают ${r.bgp.risPeersSeeing} / ${r.bgp.risPeersTotal} BGP-узлов` : 'Глобальная таблица маршрутизации'}</span>
+            <span class="diag-hint">${r.bgp && r.bgp.risPeersSeeing != null ? escapeHtml(t('asnPeersSeeing', { seeing: r.bgp.risPeersSeeing, total: r.bgp.risPeersTotal })) : escapeHtml(t('asnGlobalTable'))}</span>
           </div>
           <div class="diag-item">
-            <span class="diag-title">Валидация RPKI и История</span>
+            <span class="diag-title">${escapeHtml(t('asnRpkiTitle'))}</span>
             <strong style="color:${r.bgp && r.bgp.rpkiStatus === 'valid' ? '#34d399' : (r.bgp && r.bgp.rpkiStatus === 'invalid' ? '#f87171' : '#facc15')}">${escapeHtml(String((r.bgp && r.bgp.rpkiStatus) || 'unknown').toUpperCase())}</strong>
-            <span class="diag-hint">${r.bgp && r.bgp.firstSeen ? `Впервые замечен: ${escapeHtml(r.bgp.firstSeen.slice(0, 10))}` : 'Криптографическая подпись маршрута'}</span>
+            <span class="diag-hint">${r.bgp && r.bgp.firstSeen ? escapeHtml(t('asnFirstSeen', { date: r.bgp.firstSeen.slice(0, 10) })) : escapeHtml(t('asnRpkiHint'))}</span>
           </div>
           <div class="diag-item">
-            <span class="diag-title">Регистратор (RIR) и Апстримы</span>
+            <span class="diag-title">${escapeHtml(t('asnRirTitle'))}</span>
             <strong>${escapeHtml((r.bgp && r.bgp.rirBlock) || r.rir || '—')}</strong>
-            <span class="diag-hint">${r.bgp && r.bgp.upstreams && r.bgp.upstreams.length > 0 ? `Апстримы: ${escapeHtml(r.bgp.upstreams.slice(0, 4).join(', '))}` : `Домен: ${escapeHtml(r.asn.domain || '—')}`}</span>
+            <span class="diag-hint">${r.bgp && r.bgp.upstreams && r.bgp.upstreams.length > 0 ? escapeHtml(t('asnUpstreams', { list: r.bgp.upstreams.slice(0, 4).join(', ') })) : escapeHtml(t('asnDomain', { domain: r.asn.domain || '—' }))}</span>
           </div>
         </div>
       </div>
@@ -1409,7 +1449,7 @@ async function handleIpDeepCheck() {
 
       mapHtml = `
         <div class="sub-box">
-          <span class="diag-title">📍 Позиционирование на карте</span>
+          <span class="diag-title">${escapeHtml(t('mapTitle'))}</span>
           <div class="clean-map mt-6">
             <div class="clean-map-tiles" style="transform: translate(${(-pinGridX).toFixed(1)}px, ${(-pinGridY).toFixed(1)}px);">
               ${tilesHtml}
@@ -1420,8 +1460,8 @@ async function handleIpDeepCheck() {
               <span class="clean-map-label">${flagHtml(r.geoCountry)}${escapeHtml(placeLabel)}</span>
             </div>
             <div class="clean-map-legend">
-              <div><span class="legend-dot red"></span>Основное позиционирование · ${lat.toFixed(2)}, ${lon.toFixed(2)}</div>
-              ${otherCount > 0 ? `<div><span class="legend-dot blue"></span>Ещё ${otherCount} источник(а) в таблице выше</div>` : ''}
+              <div><span class="legend-dot red"></span>${escapeHtml(t('mapPrimaryPos'))} · ${lat.toFixed(2)}, ${lon.toFixed(2)}</div>
+              ${otherCount > 0 ? `<div><span class="legend-dot blue"></span>${escapeHtml(t('mapOtherSources', { n: otherCount }))}</div>` : ''}
             </div>
           </div>
         </div>
@@ -1430,12 +1470,12 @@ async function handleIpDeepCheck() {
 
     const whoisHtml = r.rdapWhois ? `
       <div class="sub-box">
-        <span class="diag-title">📋 WHOIS / RDAP-регистрация блока IP</span>
+        <span class="diag-title">${escapeHtml(t('whoisTitle'))}</span>
         <div class="diag-grid mt-6">
-          <div class="diag-item"><span class="diag-title">Имя сети (NetName)</span><strong>${escapeHtml(r.rdapWhois.name)}</strong></div>
-          <div class="diag-item"><span class="diag-title">CIDR / Диапазон</span><strong class="ip-mono">${escapeHtml(r.rdapWhois.cidr)}</strong><span class="diag-hint">${escapeHtml(r.rdapWhois.startAddress)} – ${escapeHtml(r.rdapWhois.endAddress)}</span></div>
-          <div class="diag-item"><span class="diag-title">Страна RIR / Тип</span><strong>${flagHtml(r.rdapWhois.country)}${escapeHtml(r.rdapWhois.country || '—')}</strong><span class="diag-hint">${escapeHtml(r.rdapWhois.type)}</span></div>
-          <div class="diag-item"><span class="diag-title">Abuse-контакт</span><strong>${escapeHtml(r.rdapWhois.abuseEmail)}</strong></div>
+          <div class="diag-item"><span class="diag-title">${escapeHtml(t('whoisNetName'))}</span><strong>${escapeHtml(r.rdapWhois.name)}</strong></div>
+          <div class="diag-item"><span class="diag-title">${escapeHtml(t('whoisCidr'))}</span><strong class="ip-mono">${escapeHtml(r.rdapWhois.cidr)}</strong><span class="diag-hint">${escapeHtml(r.rdapWhois.startAddress)} – ${escapeHtml(r.rdapWhois.endAddress)}</span></div>
+          <div class="diag-item"><span class="diag-title">${escapeHtml(t('whoisRirCountry'))}</span><strong>${flagHtml(r.rdapWhois.country)}${escapeHtml(r.rdapWhois.country || '—')}</strong><span class="diag-hint">${escapeHtml(r.rdapWhois.type)}</span></div>
+          <div class="diag-item"><span class="diag-title">${escapeHtml(t('whoisAbuse'))}</span><strong>${escapeHtml(r.rdapWhois.abuseEmail)}</strong></div>
         </div>
       </div>
     ` : '';
@@ -1447,11 +1487,11 @@ async function handleIpDeepCheck() {
             <div class="trust-marker" style="left:${r.trustScore}%"></div>
           </div>
           <div class="trust-scale">
-            <span>0 Опасный</span>
+            <span>${escapeHtml(t('trustDanger'))}</span>
             <span>25</span>
             <span>50</span>
             <span>75</span>
-            <span>100 Надёжный</span>
+            <span>${escapeHtml(t('trustSafe'))}</span>
           </div>
         </div>
         <div class="trust-score-pill ${trustCls}">
@@ -1462,22 +1502,22 @@ async function handleIpDeepCheck() {
 
       <div class="diag-grid">
         <div class="diag-item">
-          <span class="diag-title">IP-адрес и Происхождение</span>
+          <span class="diag-title">${escapeHtml(t('ipOriginCard'))}</span>
           <strong>${flagHtml(r.geoCountry)}<span class="ip-mono">${escapeHtml(r.ip)}</span></strong>
           <span class="diag-hint">${originHtml}</span>
         </div>
         <div class="diag-item">
-          <span class="diag-title">Геолокация и часовой пояс</span>
+          <span class="diag-title">${escapeHtml(t('ipGeoTzCard'))}</span>
           <strong>${flagHtml(r.geoCountry)}${escapeHtml([r.location.country, r.location.state, r.location.city].filter(Boolean).join(', ') || '—')}</strong>
           <span class="diag-hint">${escapeHtml(r.location.timezone || '—')}${r.location.lat != null ? ` • (${r.location.lat}, ${r.location.lon})` : ''}</span>
         </div>
         <div class="diag-item">
-          <span class="diag-title">Сценарий использования / Тип</span>
-          <strong>${escapeHtml(r.usageScenario || '—')}</strong>
-          <span class="diag-hint">Определено по ASN, хостингу и флагам риска</span>
+          <span class="diag-title">${escapeHtml(t('ipUsageCard'))}</span>
+          <strong>${escapeHtml(localizedUsage || r.usageScenario || '—')}</strong>
+          <span class="diag-hint">${escapeHtml(t('ipUsageHint'))}</span>
         </div>
         <div class="diag-item">
-          <span class="diag-title">Обратный DNS (PTR / rDNS)</span>
+          <span class="diag-title">${escapeHtml(t('ipPtrCard'))}</span>
           <strong style="${r.hostingHint ? 'color:#f87171' : ''}">${escapeHtml(ptrText)}</strong>
           <span class="diag-hint">${escapeHtml(ptrHint)}</span>
         </div>
@@ -1486,7 +1526,7 @@ async function handleIpDeepCheck() {
       ${humanBotHtml}
 
       <div class="sub-box">
-        <span class="diag-title">Матрица флагов риска (10 факторов)</span>
+        <span class="diag-title">${escapeHtml(t('riskMatrixTitle'))}</span>
         <div class="apps-list" style="margin-top:8px;">${flagsHtml}</div>
       </div>
 
@@ -1496,25 +1536,25 @@ async function handleIpDeepCheck() {
 
       <div class="sub-box">
         <div class="section-head" style="margin-bottom:8px;">
-          <span class="diag-title">🚫 Глобальные угрозы и чёрные списки спама (DNSBL — ${(r.blacklists || []).length} баз)</span>
+          <span class="diag-title">${escapeHtml(t('dnsblTitle', { n: (r.blacklists || []).length }))}</span>
           <span class="pill-sm ${(r.blHits || 0) > 0 ? 'pill-running' : 'pill-vpn'}">
-            ${(r.blHits || 0) > 0 ? `🔴 Совпадений: ${r.blHits} из ${(r.blacklists || []).length}` : `✓ Чисто: ${(r.blacklists || []).length} из ${(r.blacklists || []).length}`}
+            ${escapeHtml((r.blHits || 0) > 0 ? t('dnsblHitsPill', { hits: r.blHits, total: (r.blacklists || []).length }) : t('dnsblCleanPill', { total: (r.blacklists || []).length }))}
           </span>
         </div>
-        <div class="dnsbl-grid">${blHtml || '<span class="muted small">Только для IPv4</span>'}</div>
+        <div class="dnsbl-grid">${blHtml || `<span class="muted small">${escapeHtml(t('dnsblIpv4Only'))}</span>`}</div>
       </div>
 
       <div class="sub-box">
-        <span class="diag-title">🔓 Открытые порты на IP (обнаружено: ${r.openPortCount || 0} из ${(r.openPorts || []).length})</span>
+        <span class="diag-title">${escapeHtml(t('portsTitle', { open: r.openPortCount || 0, total: (r.openPorts || []).length }))}</span>
         ${portsHtml}
       </div>
 
       <div class="sub-box">
-        <span class="diag-title">🗺️ Многоисточниковое сравнение геолокации (проверка расхождений баз)</span>
+        <span class="diag-title">${escapeHtml(t('geoCompTitle'))}</span>
         <div class="split-table-wrap mt-6">
           <table class="split-table">
             <thead>
-              <tr><th>Источник</th><th>Страна</th><th>Регион / CIDR</th><th>Город / Тип</th><th>Координаты</th><th>Часовой пояс</th></tr>
+              <tr><th>${escapeHtml(t('geoColSource'))}</th><th>${escapeHtml(t('geoColCountry'))}</th><th>${escapeHtml(t('geoColRegion'))}</th><th>${escapeHtml(t('geoColCity'))}</th><th>${escapeHtml(t('geoColCoords'))}</th><th>${escapeHtml(t('geoColTz'))}</th></tr>
             </thead>
             <tbody>${geoRowsHtml}</tbody>
           </table>
@@ -1659,23 +1699,23 @@ async function handleServicesCheck() {
     let webrtcHtml = '';
     if (webrtcRes.blocked || (webrtcRes.publicIps.length === 0 && webrtcRes.localIps.length === 0)) {
       webrtcHtml = `
-        <strong class="ok-text">🟢 Утечка не обнаружена</strong>
-        <span class="diag-hint">WebRTC заблокирован или не отдаёт IP через UDP</span>
+        <strong class="ok-text">${escapeHtml(t('svcWebrtcCleanTitle'))}</strong>
+        <span class="diag-hint">${escapeHtml(t('svcWebrtcCleanHint'))}</span>
       `;
     } else if (leakedUdpIps.length > 0) {
       webrtcHtml = `
-        <strong class="warn-text">🔴 Утечка UDP: <span class="ip-mono">${escapeHtml(leakedUdpIps.join(', '))}</span></strong>
-        <span class="diag-hint">Отличается от основного IP (${escapeHtml(mainIp)})!</span>
+        <strong class="warn-text">${escapeHtml(t('svcWebrtcLeakTitle'))} <span class="ip-mono">${escapeHtml(leakedUdpIps.join(', '))}</span></strong>
+        <span class="diag-hint">${escapeHtml(t('svcWebrtcLeakHint', { ip: mainIp }))}</span>
       `;
     } else if (webrtcRes.publicIps.length > 0) {
       webrtcHtml = `
-        <strong class="ok-text">🟢 Утечки нет • ${flagHtml(ip.countryCode)}<span class="ip-mono">${escapeHtml(webrtcRes.publicIps.join(', '))}</span></strong>
-        <span class="diag-hint">UDP-выход совпадает с основным IP (${escapeHtml(ip.country || '—')})</span>
+        <strong class="ok-text">${escapeHtml(t('svcWebrtcMatchTitle'))} ${flagHtml(ip.countryCode)}<span class="ip-mono">${escapeHtml(webrtcRes.publicIps.join(', '))}</span></strong>
+        <span class="diag-hint">${escapeHtml(t('svcWebrtcMatchHint', { country: ip.country || '—' }))}</span>
       `;
     } else {
       webrtcHtml = `
-        <strong style="color:#facc15">🟡 Только локальный: <span class="ip-mono">${escapeHtml(webrtcRes.localIps.join(', '))}</span></strong>
-        <span class="diag-hint">Публичный IP через UDP не раскрыт</span>
+        <strong style="color:#facc15">${escapeHtml(t('svcWebrtcLocalTitle'))} <span class="ip-mono">${escapeHtml(webrtcRes.localIps.join(', '))}</span></strong>
+        <span class="diag-hint">${escapeHtml(t('svcWebrtcLocalHint'))}</span>
       `;
     }
 
@@ -1713,7 +1753,7 @@ async function handleServicesCheck() {
           const kind = detectConflictKind(c);
           return `<div class="conflict-box mb-10" data-tip-kind="${kind}" data-tip="${escapeHtml(buildServiceTip(kind))}"><strong>⚠️ ${escapeHtml(c.title)}</strong>${escapeHtml(c.detail)}</div>`;
         }).join('')
-      : `<div class="ok-box">🟢 Отлично! Все 31 сервис видят согласованный IP, утечек DNS / IPv6 / WebRTC UDP и конфликтов часового пояса не обнаружено.</div>`;
+      : `<div class="ok-box">${escapeHtml(t('svcConflictOk'))}</div>`;
     verdictEl.classList.remove('hidden');
 
     const svcTabBtn = document.querySelector('.main-tab[data-tab="services"]');
@@ -1731,32 +1771,32 @@ async function handleServicesCheck() {
     // 2. DNS Leak, IPv6 Exit & WebRTC UDP
     document.getElementById('svcIpGrid').innerHTML = `
       <div class="diag-item"${ipv6TipAttr}>
-        <span class="diag-title">Внешний IPv4 / IPv6 выход</span>
+        <span class="diag-title">${escapeHtml(t('svcExtIpTitle'))}</span>
         <strong>${flagHtml(ip.countryCode)}<span class="ip-mono">${escapeHtml(mainIp || '—')}</span></strong>
-        <span class="diag-hint">${res.ipv6Exit ? `⚠️ Обнаружен внешний IPv6: ${escapeHtml(res.ipv6Exit)}` : '🟢 Внешний IPv6 не обнаружен (утечки нет)'}</span>
+        <span class="diag-hint">${escapeHtml(res.ipv6Exit ? t('svcIpv6Found', { ip: res.ipv6Exit }) : t('svcIpv6Clean'))}</span>
       </div>
       <div class="diag-item"${dnsTipAttr}>
-        <span class="diag-title">Внешний DNS-резолвер (DNS Leak ×3)</span>
-        <strong>${dnsList.length > 0 ? dnsList.map((x) => `${flagHtml(x.countryCode)}<span class="ip-mono">${escapeHtml(x.ip)}</span>`).join(', ') : 'Не определён'}</strong>
-        <span class="diag-hint">${escapeHtml(dnsList.length > 0 ? dnsList.map((x) => x.geo).join(' / ') : 'Страна реального DNS-сервера')}</span>
+        <span class="diag-title">${escapeHtml(t('svcDnsTitle'))}</span>
+        <strong>${dnsList.length > 0 ? dnsList.map((x) => `${flagHtml(x.countryCode)}<span class="ip-mono">${escapeHtml(x.ip)}</span>`).join(', ') : escapeHtml(t('svcDnsUnknown'))}</strong>
+        <span class="diag-hint">${escapeHtml(dnsList.length > 0 ? dnsList.map((x) => x.geo).join(' / ') : t('svcDnsFallback'))}</span>
       </div>
       <div class="diag-item"${webrtcTipAttr}>
-        <span class="diag-title">WebRTC UDP (STUN: Google / CF / Twilio)</span>
+        <span class="diag-title">${escapeHtml(t('svcWebrtcTitle'))}</span>
         ${webrtcHtml}
       </div>
     `;
 
     // 3. Cloudflare Nodes (with Flags!)
     document.getElementById('svcCfList').innerHTML = cfNodes.map((n) => {
-      const match = n.reachable && ip.ip ? (n.ip === ip.ip ? '✓ IP совпадает' : '⚠️ Split-Tunneling') : 'Недоступен';
+      const match = n.reachable && ip.ip ? (n.ip === ip.ip ? t('svcCfMatch') : t('svcCfSplit')) : t('svcCfUnreachable');
       const cls = !n.reachable ? 'pill-muted' : (n.ip === ip.ip ? 'pill-vpn' : 'pill-warn');
       return `
         <div class="mini-row">
           <div>
             <div class="mini-row-title">${flagHtml(n.loc)}${escapeHtml(n.label)} <span class="muted small">(${escapeHtml(n.host)})</span></div>
-            <div class="mini-row-sub">${n.reachable ? `IP: ${escapeHtml(n.ip)} • Страна: ${escapeHtml(n.loc || '—')} • Узел: ${escapeHtml(n.colo || '—')} • ${escapeHtml(n.tls || 'TLS')} / ${escapeHtml(n.http || 'HTTP')} • WARP: ${escapeHtml(n.warp || 'off')}` : 'Нет ответа'}</div>
+            <div class="mini-row-sub">${escapeHtml(n.reachable ? t('svcCfSub', { ip: n.ip, loc: n.loc || '—', colo: n.colo || '—', tls: n.tls || 'TLS', http: n.http || 'HTTP', warp: n.warp || 'off' }) : t('svcCfNoReply'))}</div>
           </div>
-          <span class="pill-sm ${cls}">${escapeHtml(match)}${n.reachable ? ` (${n.latencyMs} мс)` : ''}</span>
+          <span class="pill-sm ${cls}">${escapeHtml(match)}${n.reachable ? ` (${n.latencyMs} ${escapeHtml(t('msUnit'))})` : ''}</span>
         </div>
       `;
     }).join('');
@@ -1775,7 +1815,7 @@ async function handleServicesCheck() {
 function renderExifResult(res) {
   const box = document.getElementById('exifResult');
   if (res.gpsFoundCount === 0) {
-    box.innerHTML = `<div class="ok-box">🟢 Проверено JPEG-файлов: ${res.scannedFiles} (${escapeHtml(res.folder)}). Встроенных GPS-координат не найдено.</div>`;
+    box.innerHTML = `<div class="ok-box">${escapeHtml(t('exifClean', { n: res.scannedFiles, folder: res.folder }))}</div>`;
   } else {
     const listHtml = res.files.map((f) => `
       <div class="mini-row">
@@ -1788,8 +1828,8 @@ function renderExifResult(res) {
     `).join('');
     box.innerHTML = `
       <div class="conflict-box">
-        <strong>⚠️ Найдены фото с точными GPS-координатами (${res.gpsFoundCount} из ${res.scannedFiles} проверенных)!</strong>
-        Не загружайте эти файлы в ИИ-чаты (Claude/ChatGPT) и соцсети без предварительной очистки EXIF-метаданных.
+        <strong>${escapeHtml(t('exifWarnTitle', { found: res.gpsFoundCount, total: res.scannedFiles }))}</strong>
+        ${escapeHtml(t('exifWarnBody'))}
       </div>
       <div class="mini-list">${listHtml}</div>
     `;
