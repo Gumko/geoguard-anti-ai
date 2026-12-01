@@ -1,0 +1,27 @@
+# GeoGuard Anti-AI
+
+> Zero-dependency local Windows 10 / 11 privacy, geolocation leak, telemetry, and AI-agent security auditor built with Node.js, PowerShell, and a local web UI.
+
+GeoGuard Anti-AI helps users audit and selectively block Windows OS, browser, and network geolocation/telemetry leaks without external npm dependencies. Every change is backed up automatically (`backups/original-state.json`) for one-click rollback. Available both as a standalone portable `.exe` (Node.js SEA) and from source.
+
+## Key Capabilities
+- **51 Privacy & Leak Rules**: Windows Location Service (`lfsvc`), Sensors, `ConsentStore`, `LfSvc\Cache` cleanup, Windows Recall, Copilot, Widgets (`TaskbarDa` / `EnableFeeds`), `DiagTrack`, ETW AutoLoggers, Scheduled Tasks, `hosts` blocking, Browser Policies (Chrome, Edge, Brave, Firefox), SMHNR, DoH, Teredo (`DisabledComponents` bitmask), IPv6, mDNS/LLMNR, WPAD, NCSI, Wi-Fi Sense, `WlanSvc` (Ethernet-only), and Outbound Firewall UDP 123 (NTP).
+- **OS Side-Channel Fingerprint & AI Audit**: Inspects `LocaleName`, Country + Currency consistency, `Device setup region`, Keyboard Layouts, Proxy visibility, `MachineGuid`, and installed/running AI & Desktop apps (Claude, ChatGPT/Codex, Google Antigravity/Gemini CLI, Grok Desktop, Cursor / Grok Build, Windsurf, Perplexity, Copilot, Ollama).
+- **IP & Routes Check (Read-Only)**: 31-service split-tunneling & availability check, 3-round live DNS resolver leak test (`whoami.akamai.net`), IPv4/IPv6 dual-stack, WebRTC Multi-STUN UDP check, Deep IP Inspector (12 DNSBLs, RIPE Stat BGP/RPKI, RDAP/WHOIS, port scan, regional map).
+- **Photo EXIF GPS Scanner**: Zero-dependency JPEG EXIF GPS metadata scanner (file picker + folder/file path).
+- **Multilanguage & Debug**: English, Russian, and Simplified Chinese UI; anonymized debug report export (`geoguard-debug-*.json` with PII stripped).
+
+## Documentation
+- [README (English)](https://github.com/RadaGum/geoguard-anti-ai/blob/main/README.md): Main overview, quick start, and credits.
+- [README (Russian)](https://github.com/RadaGum/geoguard-anti-ai/blob/main/README.ru.md): Russian documentation.
+- [README (Chinese)](https://github.com/RadaGum/geoguard-anti-ai/blob/main/README.zh.md): Simplified Chinese documentation.
+- [AGENTS.md](https://github.com/RadaGum/geoguard-anti-ai/blob/main/AGENTS.md): Architecture and development notes for AI coding agents.
+- [LICENSE](https://github.com/RadaGum/geoguard-anti-ai/blob/main/LICENSE): MIT License.
+
+## Source Files
+- `server.js`: Local HTTP server (`127.0.0.1:3847` with fallback `3847–3867`), static/SEA asset serving, UAC elevation, and heartbeat auto-shutdown in portable `.exe` mode.
+- `rules.js`: 51 structured privacy rules, categories, risk weights, presets, and upstream repository credits.
+- `engine.js`: Single-pass PowerShell scanner, rule applier, Windows 10/11 & installed browser filtering, backup/rollback manager, and `.ps1` exporter.
+- `scanners.js`: AI apps & ConsentStore history scanner, network/Wi-Fi BSSID scanner, 31-service split-tunneling suite, Deep IP Inspector, and EXIF GPS parser.
+- `build-exe.js`: Bundles backend + `public/` assets into a standalone Windows GUI executable (`dist/GeoGuard-Anti-AI.exe`) via Node.js SEA, `resedit-cli`, and `postject`.
+- `public/`: Vanilla HTML/CSS/JS frontend (`index.html`, `styles.css`, `app.js`, `i18n.js`, `logo.svg`).

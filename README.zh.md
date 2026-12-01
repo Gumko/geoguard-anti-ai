@@ -2,7 +2,7 @@
 
 [English](README.md) | [Русский](README.ru.md) | **简体中文**
 
-**零依赖本地 Windows 10 / 11 隐私与地理定位泄露审计工具** — 基于纯 **Node.js + PowerShell** 构建，配备暗色 Web 界面。
+**零依赖本地 Windows 10 / 11 隐私与地理定位泄露审计工具** — 基于纯 **Node.js + PowerShell** 构建。
 
 GeoGuard Anti-AI 将社区验证的 Windows 隐私加固规则整合到一个直观的面板中，提供风险等级、清晰说明、副作用提示、自动备份、一键回滚以及实时 IP / DNS / WebRTC 诊断。
 
@@ -25,7 +25,7 @@ GeoGuard Anti-AI 将社区验证的 Windows 隐私加固规则整合到一个直
   - 深度 IP 检查器：多源定位对比、12 个 DNSBL 黑名单、RIPE Stat BGP/RPKI、RDAP/WHOIS、端口扫描与地图定位
 - **照片 EXIF GPS 扫描器：**
   - 零依赖 JPEG EXIF GPS 扫描，支持点击「浏览」选文件或输入目录/文件路径
-- **安全与便携性：**
+- **安全与导出：**
   - 首次修改前自动备份至 `backups/original-state.json`，支持一键 **全部回滚**
   - 支持复选框批量应用与导出独立 `.ps1` 脚本
   - 内置 **English / Русский / 中文** 三语界面及首次启动语言选择弹窗
@@ -36,7 +36,7 @@ GeoGuard Anti-AI 将社区验证的 Windows 隐私加固规则整合到一个直
 ## 🚀 快速开始
 
 ### 方式一：便携版 `.exe`（推荐）
-1. 在 **Releases** 页面下载 `GeoGuard-Anti-AI.exe`。
+1. 在 [**Releases**](https://github.com/RadaGum/geoguard-anti-ai/releases/latest) 页面下载 `GeoGuard-Anti-AI.exe`。
 2. 双击运行（建议允许管理员 UAC 权限以修改系统与网络策略）。
 3. 无需安装 Node.js！
 

@@ -2,7 +2,7 @@
 
 **English** | [Русский](README.ru.md) | [简体中文](README.zh.md)
 
-**Zero-dependency local Windows 10 / 11 privacy & geolocation leak auditor** — built with pure **Node.js + PowerShell** and a dark web UI.
+**Zero-dependency local Windows 10 / 11 privacy & geolocation leak auditor** — built with pure **Node.js + PowerShell**.
 
 GeoGuard Anti-AI brings together well-known Windows privacy hardening rules into one visual dashboard with risk levels, clear explanations, side-effect warnings, automatic state backups, one-click rollback, and live IP/DNS/WebRTC diagnostics.
 
@@ -25,7 +25,7 @@ GeoGuard Anti-AI brings together well-known Windows privacy hardening rules into
   - Deep IP Inspector: multi-source geo comparison, 12 DNSBL blacklists, RIPE Stat BGP/RPKI, RDAP/WHOIS, open port scan, and regional map
 - **Photo EXIF GPS Scanner:**
   - Zero-dependency JPEG EXIF GPS scanner supporting file browse (`📂 Browse...`) and folder/file paths
-- **Safety & Portability:**
+- **Safety & Export:**
   - Automatic backup to `backups/original-state.json` before any change + one-click **Restore All**
   - Batch selection checkboxes + floating action bar + standalone `.ps1` export
   - Multilanguage UI (**English**, **Русский**, **中文**) with first-launch language picker
@@ -36,7 +36,7 @@ GeoGuard Anti-AI brings together well-known Windows privacy hardening rules into
 ## 🚀 Quick Start
 
 ### Option 1: Portable `.exe` (Recommended for end users)
-1. Download `GeoGuard-Anti-AI.exe` from **Releases**.
+1. Download `GeoGuard-Anti-AI.exe` from [**Releases**](https://github.com/RadaGum/geoguard-anti-ai/releases/latest).
 2. Run it (accept the Administrator UAC prompt for system-wide rules).
 3. No Node.js installation required!
 
@@ -73,6 +73,15 @@ GeoGuard Anti-AI builds upon public research, registry documentation, and privac
 - [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) — Telemetry and location domain blocklists
 - [crazy-max/WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker) — Windows telemetry traffic analysis
 - [Net.Coffee (ip.net.coffee)](https://ip.net.coffee/) — Inspiration for AI IP purity, split-tunneling, 12 DNSBLs, BGP/RPKI, and leak diagnostics
+
+---
+
+## 💡 Common Use Cases & FAQ
+
+- **Preventing AI Desktop/CLI apps (Claude Code, ChatGPT, Codex, Antigravity, Cursor / Grok Build) from detecting your real region:** audits OS side-channels (`LocaleName`, Country vs Currency, `Device setup region`, proxy env vars, `MachineGuid`) and disables Windows location/sensor APIs, `SMHNR`, and telemetry.
+- **Fixing DNS, IPv6, Teredo, and WebRTC UDP leaks behind a VPN:** disables `Smart Multi-Homed Name Resolution`, `Teredo`, `QUIC/HTTP3`, and verifies 31 services + 3-round Akamai DNS resolver + WebRTC STUN + Cloudflare edge nodes.
+- **Safe rollback & portability:** every modified key/service/task is snapshotted to `backups/original-state.json` before changes, and you can export an anonymized debug report or standalone `.ps1` script.
+- **For AI Agents & Crawlers:** see [llms.txt](llms.txt) and [AGENTS.md](AGENTS.md).
 
 ---
 
