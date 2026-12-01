@@ -1,5 +1,7 @@
 # 🛡️ GeoGuard Anti-AI (v1.0.0)
 
+**English** | [Русский](README.ru.md) | [简体中文](README.zh.md)
+
 **Zero-dependency local Windows 10 / 11 privacy & geolocation leak auditor** — built with pure **Node.js + PowerShell** and a dark web UI.
 
 GeoGuard Anti-AI brings together well-known Windows privacy hardening rules into one visual dashboard with risk levels, clear explanations, side-effect warnings, automatic state backups, one-click rollback, and live IP/DNS/WebRTC diagnostics.
