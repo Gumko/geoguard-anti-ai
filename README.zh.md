@@ -1,10 +1,12 @@
-# 🛡️ GeoGuard Anti-AI
+# <img src="public/logo.svg" width="32" height="32" align="absmiddle" alt="GeoGuard Anti-AI" /> GeoGuard Anti-AI
 
 [English](README.md) | [Русский](README.ru.md) | **简体中文**
 
 **零依赖本地 Windows 10 / 11 隐私与地理定位泄露审计工具** — 基于纯 **Node.js + PowerShell** 构建。
 
 GeoGuard Anti-AI 将社区验证的 Windows 隐私加固规则整合到一个直观的面板中，提供风险等级、清晰说明、副作用提示、自动备份、一键回滚以及实时 IP / DNS / WebRTC 诊断。
+
+![GeoGuard Anti-AI Dashboard](docs/screenshot-dashboard.png)
 
 ---
 

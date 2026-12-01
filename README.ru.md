@@ -1,10 +1,12 @@
-# 🛡️ GeoGuard Anti-AI
+# <img src="public/logo.svg" width="32" height="32" align="absmiddle" alt="GeoGuard Anti-AI" /> GeoGuard Anti-AI
 
 [English](README.md) | **Русский** | [简体中文](README.zh.md)
 
 **Локальный инструмент аудита и блокировки утечек геолокации и телеметрии в Windows 10 / 11** без внешних зависимостей — на чистом **Node.js + PowerShell**.
 
 GeoGuard Anti-AI объединяет проверенные правила приватности Windows в одной наглядной панели с уровнями риска, понятным описанием каждого пункта, предупреждениями о побочных эффектах, автоматическим резервным копированием, откатом в один клик и живой диагностикой IP / DNS / WebRTC.
+
+![GeoGuard Anti-AI Dashboard](docs/screenshot-dashboard.png)
 
 ---
 
