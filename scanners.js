@@ -608,16 +608,16 @@ function checkOpenAiApiGeo() {
       res.on('end', () => {
         const latencyMs = Date.now() - start;
         if (res.statusCode === 401) {
-          resolve({ status: 'supported', code: 401, latencyMs, label: '🟢 Регион разрешён (HTTP 401)' });
+          resolve({ status: 'supported', code: 401, latencyMs, i18nKey: 'apiOpenAiAllowed', label: '🟢 Регион разрешён (HTTP 401)' });
         } else if (res.statusCode === 403 || body.includes('unsupported_country')) {
-          resolve({ status: 'blocked', code: res.statusCode, latencyMs, label: '🔴 Регион заблокирован OpenAI (HTTP 403)' });
+          resolve({ status: 'blocked', code: res.statusCode, latencyMs, i18nKey: 'apiOpenAiBlocked', label: '🔴 Регион заблокирован OpenAI (HTTP 403)' });
         } else {
-          resolve({ status: 'unknown', code: res.statusCode, latencyMs, label: `🟡 Ответ HTTP ${res.statusCode}` });
+          resolve({ status: 'unknown', code: res.statusCode, latencyMs, i18nKey: 'apiHttpReply', label: `🟡 Ответ HTTP ${res.statusCode}` });
         }
       });
     });
-    req.on('timeout', () => { req.destroy(); resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, label: '⚪ Таймаут' }); });
-    req.on('error', () => resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, label: '⚪ Недоступен' }));
+    req.on('timeout', () => { req.destroy(); resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, i18nKey: 'apiTimeout', label: '⚪ Таймаут' }); });
+    req.on('error', () => resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, i18nKey: 'apiUnreachable', label: '⚪ Недоступен' }));
   });
 }
 
@@ -633,16 +633,16 @@ function checkAnthropicApiGeo() {
       res.on('end', () => {
         const latencyMs = Date.now() - start;
         if (res.statusCode === 401 || res.statusCode === 405 || res.statusCode === 400) {
-          resolve({ status: 'supported', code: res.statusCode, latencyMs, label: `🟢 Доступен (HTTP ${res.statusCode})` });
+          resolve({ status: 'supported', code: res.statusCode, latencyMs, i18nKey: 'apiAvailable', label: `🟢 Доступен (HTTP ${res.statusCode})` });
         } else if (res.statusCode === 403) {
-          resolve({ status: 'blocked', code: 403, latencyMs, label: '🔴 Ограничен / WAF (HTTP 403)' });
+          resolve({ status: 'blocked', code: 403, latencyMs, i18nKey: 'apiWafBlocked', label: '🔴 Ограничен / WAF (HTTP 403)' });
         } else {
-          resolve({ status: 'unknown', code: res.statusCode, latencyMs, label: `🟡 Ответ HTTP ${res.statusCode}` });
+          resolve({ status: 'unknown', code: res.statusCode, latencyMs, i18nKey: 'apiHttpReply', label: `🟡 Ответ HTTP ${res.statusCode}` });
         }
       });
     });
-    req.on('timeout', () => { req.destroy(); resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, label: '⚪ Таймаут' }); });
-    req.on('error', () => resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, label: '⚪ Недоступен' }));
+    req.on('timeout', () => { req.destroy(); resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, i18nKey: 'apiTimeout', label: '⚪ Таймаут' }); });
+    req.on('error', () => resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, i18nKey: 'apiUnreachable', label: '⚪ Недоступен' }));
   });
 }
 
@@ -839,12 +839,16 @@ async function runLiveIpLeakTest(winGeoName, winTimeZoneId) {
     if (rt.reachable && rt.restricted) {
       conflicts.push({
         severity: 'critical',
+        i18nKey: 'unsupported_country',
+        params: { label: rt.label, host: rt.host, ip: rt.ip, loc: rt.loc, colo: rt.colo },
         title: `${rt.label}: выход через неподдерживаемую страну (${rt.loc})!`,
         detail: `Сервис ${rt.host} видит ваш IP как ${rt.ip} (страна: ${rt.loc}, узел: ${rt.colo}). Это заблокированный регион — доступ будет ограничен или аккаунт попадёт под риск.`
       });
     } else if (rt.reachable && ipInfo.ip && rt.ip !== ipInfo.ip) {
       conflicts.push({
         severity: 'high',
+        i18nKey: 'split_tunneling',
+        params: { label: rt.label, host: rt.host, mainIp: ipInfo.ip, mainCC: ipInfo.countryCode, ip: rt.ip, loc: rt.loc || '—', colo: rt.colo || '—' },
         title: `Разные выходные IP (Split-Tunneling): ${rt.label}`,
         detail: `Основной IP: ${ipInfo.ip} (${ipInfo.countryCode}), а ${rt.host} видит другой IP: ${rt.ip} (${rt.loc || '—'}, узел ${rt.colo || '—'}). Проверьте правила маршрутизации прокси.`
       });
@@ -854,6 +858,8 @@ async function runLiveIpLeakTest(winGeoName, winTimeZoneId) {
   if (openAiApi && openAiApi.status === 'blocked') {
     conflicts.push({
       severity: 'critical',
+      i18nKey: 'openai_blocked',
+      params: {},
       title: 'OpenAI API блокирует ваш текущий регион (HTTP 403)',
       detail: 'Прямой запрос к api.openai.com/v1/models вернул блокировку по стране (unsupported_country_region_territory).'
     });
@@ -863,6 +869,8 @@ async function runLiveIpLeakTest(winGeoName, winTimeZoneId) {
   if (liveDnsList.length > 1) {
     conflicts.push({
       severity: 'high',
+      i18nKey: 'multi_dns',
+      params: { count: liveDnsList.length, list: liveDnsList.map((d) => `${d.ip} (${d.geo})`).join(', ') },
       title: `Обнаружено несколько разных DNS-резолверов (${liveDnsList.length})`,
       detail: `Запросы резолвятся сразу через несколько серверов: ${liveDnsList.map((d) => `${d.ip} (${d.geo})`).join(', ')}. Это признак параллельной утечки DNS (проверьте правило SMHNR).`
     });
@@ -873,6 +881,8 @@ async function runLiveIpLeakTest(winGeoName, winTimeZoneId) {
     if (!dnsGeoLower.includes(ipCountryLower) && !dnsGeoLower.includes((ipInfo.countryCode || '').toLowerCase())) {
       conflicts.push({
         severity: 'high',
+        i18nKey: 'dns_leak',
+        params: { ipCountry: ipInfo.country, dnsIp: liveDns.ip, dnsGeo: liveDns.geo },
         title: 'Возможная утечка DNS (страна DNS ≠ страна IP)',
         detail: `Ваш выходной IP находится в ${ipInfo.country}, но DNS-запросы реально резолвит сервер ${liveDns.ip} (${liveDns.geo}). Если это DNS вашего реального провайдера — сайты и антифрод могут вычислить настоящую страну.`
       });
@@ -881,8 +891,15 @@ async function runLiveIpLeakTest(winGeoName, winTimeZoneId) {
 
   // 3. Datacenter/VPN Purity warning for AI services
   if (purity && (purity.isDatacenter || purity.isVpn || purity.isTor || purity.isAbuser)) {
+    const tagKeys = [];
+    if (purity.isDatacenter) tagKeys.push('datacenter');
+    if (purity.isVpn) tagKeys.push('vpn');
+    if (purity.isTor) tagKeys.push('tor');
+    if (purity.isAbuser) tagKeys.push('abuser');
     conflicts.push({
       severity: purity.isTor || purity.isAbuser ? 'critical' : 'medium',
+      i18nKey: 'ai_antifraud',
+      params: { tagKeys, tags: purityTags.join(', '), org: purity.asnOrg || ipInfo.isp },
       title: `Риск антифрода ИИ-сервисов: ${purityTags.join(', ')}`,
       detail: `Этот IP определяется базами как ${purityTags.join(' / ')} (${purity.asnOrg || ipInfo.isp}). Сервисы вроде Claude и OpenAI чаще требуют капчу или ограничивают доступ с дата-центров/публичных VPN.`
     });
@@ -892,6 +909,8 @@ async function runLiveIpLeakTest(winGeoName, winTimeZoneId) {
   if (winGeoName && ipInfo.countryCode && winGeoName.toUpperCase() !== ipInfo.countryCode.toUpperCase()) {
     conflicts.push({
       severity: 'high',
+      i18nKey: 'geo_mismatch',
+      params: { ipCC: ipInfo.countryCode, ipCountry: ipInfo.country, winGeo: winGeoName },
       title: 'Несоответствие страны IP и региона Windows (GeoID)',
       detail: `Внешний IP указывает на ${ipInfo.countryCode} (${ipInfo.country}), а в Windows установлен регион ${winGeoName}.`
     });
@@ -910,6 +929,14 @@ async function runLiveIpLeakTest(winGeoName, winTimeZoneId) {
   if (ipHours !== null && Math.abs(ipHours - sysHours) >= 0.5) {
     conflicts.push({
       severity: 'critical',
+      i18nKey: 'tz_leak',
+      params: {
+        ipTz: ipInfo.timezone,
+        ipUtc: `${ipHours >= 0 ? '+' : ''}${ipHours}`,
+        winTz: winTimeZoneId,
+        winUtc: `${sysHours >= 0 ? '+' : ''}${sysHours}`,
+        diff: Math.abs(ipHours - sysHours).toFixed(1).replace(/\.0$/, '')
+      },
       title: 'Утечка реального региона через часовой пояс!',
       detail: `Часовой пояс вашего IP: ${ipInfo.timezone} (UTC${ipHours >= 0 ? '+' : ''}${ipHours}), а часовой пояс Windows: ${winTimeZoneId} (UTC${sysHours >= 0 ? '+' : ''}${sysHours}). Сайты и ИИ-сервисы (ChatGPT/Claude) легко видят это расхождение через JavaScript.`
     });
@@ -1058,6 +1085,7 @@ async function checkSingleService(serviceId) {
       apiResult: {
         status: res.reachable ? 'supported' : 'unreachable',
         code: res.statusCode,
+        i18nKey: res.reachable ? 'apiSingleAvail' : 'apiSingleFail',
         label: res.reachable ? `🟢 Доступен (HTTP ${res.statusCode})` : '🔴 Недоступен / таймаут'
       }
     };
@@ -1107,6 +1135,8 @@ async function runServicesCheckSuite(winGeoName, winTimeZoneId) {
   if (ipv6Leak) {
     baseTest.conflicts.push({
       severity: 'high',
+      i18nKey: 'ipv6_leak',
+      params: { ipv6: ipv6Leak, ipv4: ipv4Only || baseTest.ipInfo.ip },
       title: 'Обнаружен активный внешний IPv6-выход!',
       detail: `Сервис api64.ipify.org видит ваш внешний IPv6: ${ipv6Leak} (IPv4: ${ipv4Only || baseTest.ipInfo.ip}). Если ваш VPN туннелирует только IPv4, трафик IPv6 может утекать напрямую.`
     });
@@ -1117,6 +1147,8 @@ async function runServicesCheckSuite(winGeoName, winTimeZoneId) {
   if (distinctIps.size > 1) {
     baseTest.conflicts.push({
       severity: 'high',
+      i18nKey: 'multi_ip',
+      params: { count: distinctIps.size, ips: Array.from(distinctIps).join(', ') },
       title: `Сплит-туннелинг: сервисы видят ${distinctIps.size} разных IP-адреса!`,
       detail: `Разные сайты из таблицы получили разные выходные IP: ${Array.from(distinctIps).join(', ')}. Проверьте таблицу «Как каждый сервис видит мой IP» ниже.`
     });

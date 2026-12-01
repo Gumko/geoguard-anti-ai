@@ -34,7 +34,7 @@ function flagHtml(code) {
   return `<img class="flag-img" src="https://flagcdn.com/24x18/${cc}.png" alt="${cc.toUpperCase()}" onerror="this.style.display='none'" />`;
 }
 
-const { t, tCat, tRule, setLang, applyStaticI18n } = window.GeoI18n;
+const { t, tCat, tRule, tSource, setLang, applyStaticI18n } = window.GeoI18n;
 
 function riskLabel(risk) {
   const map = { critical: 'riskCritical', high: 'riskHigh', medium: 'riskMedium', low: 'riskLow' };
@@ -79,10 +79,10 @@ async function api(url, options = {}) {
       ...options
     });
   } catch (err) {
-    throw new Error('Потеряна связь с локальным сервером GeoGuard. Перезапустите приложение.');
+    throw new Error(t('errServerLost'));
   }
   if (!res.ok) {
-    let errMsg = `Ошибка HTTP ${res.status}`;
+    let errMsg = t('errHttpStatus', { status: res.status });
     try {
       const data = await res.json();
       if (data.error) errMsg = data.error;
@@ -150,7 +150,9 @@ async function init() {
 
 window.onGeoGuardLangChange = () => {
   detectBrowserFingerprint();
+  renderSources();
   renderSplitTable();
+  refreshServiceTips();
   if (state.scan) {
     renderAll();
   } else {
@@ -728,16 +730,16 @@ async function collectWebRtcIps() {
 
 async function runWebRtcTest() {
   const el = document.getElementById('fpWebRtc');
-  el.textContent = 'Опрос STUN-серверов (Google, Cloudflare, Twilio)...';
+  el.textContent = t('webrtcProbing');
   const res = await collectWebRtcIps();
   if (res.blocked) {
-    el.textContent = 'WebRTC заблокирован или недоступен';
+    el.textContent = t('webrtcBlockedText');
   } else if (res.publicIps.length === 0 && res.localIps.length === 0) {
-    el.innerHTML = `<span class="ok-text">🟢 Утечка IP через WebRTC не обнаружена</span>`;
+    el.innerHTML = `<span class="ok-text">${escapeHtml(t('webrtcCleanText'))}</span>`;
   } else if (res.publicIps.length > 0) {
-    el.innerHTML = `<span class="warn-text">⚠️ Публичный UDP IP: ${escapeHtml(res.publicIps.join(', '))}${res.localIps.length > 0 ? ' | Локальный: ' + escapeHtml(res.localIps.join(', ')) : ''}</span>`;
+    el.innerHTML = `<span class="warn-text">${escapeHtml(t('webrtcPublicIpText', { ips: res.publicIps.join(', ') }))}${res.localIps.length > 0 ? ` | ${escapeHtml(t('webrtcLocalLabel'))} ${escapeHtml(res.localIps.join(', '))}` : ''}</span>`;
   } else {
-    el.innerHTML = `<span style="color:#facc15">🟡 Только локальный/mDNS: ${escapeHtml(res.localIps.join(', '))}</span>`;
+    el.innerHTML = `<span style="color:#facc15">${escapeHtml(t('webrtcOnlyLocalText', { ips: res.localIps.join(', ') }))}</span>`;
   }
 }
 
@@ -869,7 +871,7 @@ function buildRuleCardHtml(rule) {
   return `
     <article class="${cardCls}" data-rule-id="${rule.id}">
       <div class="rule-select-col">
-        <input type="checkbox" class="rule-select" data-id="${rule.id}" ${isSelected ? 'checked' : ''} ${isBusy || state.batchBusy ? 'disabled' : ''} title="Выбрать для массового применения" />
+        <input type="checkbox" class="rule-select" data-id="${rule.id}" ${isSelected ? 'checked' : ''} ${isBusy || state.batchBusy ? 'disabled' : ''} title="${escapeHtml(t('batchSelectOneTitle'))}" />
       </div>
       <div class="rule-body">
         <div class="rule-meta">
@@ -1066,10 +1068,10 @@ async function handleBatchApply(protect) {
     failedIds.forEach((id) => state.selectedRules.add(id));
 
     if (res.errors && res.errors.length > 0) {
-      showToast(`Применено: ${res.appliedCount}, ошибок: ${res.errors.length} (${res.errors[0].error})`, 'error');
+      showToast(t('toastBatchError', { applied: res.appliedCount, errors: res.errors.length, msg: res.errors[0].error }), 'error');
     } else {
       showToast(
-        protect ? `Защита включена для выбранных пунктов (${res.appliedCount}).` : `Откат выполнен для выбранных пунктов (${res.appliedCount}).`,
+        protect ? t('toastBatchProtected', { count: res.appliedCount }) : t('toastBatchRolledBack', { count: res.appliedCount }),
         'success'
       );
     }
@@ -1083,15 +1085,18 @@ async function handleBatchApply(protect) {
 }
 
 function renderSources() {
-  document.getElementById('sourcesContainer').innerHTML = state.sources.map((src) => `
-    <div class="source-card">
-      <div class="source-card-head">
-        ${src.url ? `<a href="${escapeHtml(src.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-weight:700;text-decoration:none;">${escapeHtml(src.name)} ↗</a>` : `<strong>${escapeHtml(src.name)}</strong>`}
-        <span class="stars-badge">★ ${escapeHtml(src.stars)}</span>
+  document.getElementById('sourcesContainer').innerHTML = state.sources.map((src) => {
+    const tr = tSource(src);
+    return `
+      <div class="source-card">
+        <div class="source-card-head">
+          ${src.url ? `<a href="${escapeHtml(src.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-weight:700;text-decoration:none;">${escapeHtml(src.name)} ↗</a>` : `<strong>${escapeHtml(src.name)}</strong>`}
+          <span class="stars-badge">★ ${escapeHtml(tr.stars)}</span>
+        </div>
+        <p class="muted small">${escapeHtml(tr.focus)}</p>
       </div>
-      <p class="muted small">${escapeHtml(src.focus)}</p>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 function switchMainTab(tabName) {
@@ -1127,8 +1132,9 @@ async function handleToggle(ruleId, protect) {
     const rb = document.getElementById('rebootBanner');
     if (rb) rb.classList.remove('hidden');
     const rule = state.scan.rules.find((r) => r.id === ruleId);
+    const ruleTitle = rule ? tRule(rule).title : ruleId;
     showToast(
-      protect ? `Защита включена: ${rule ? rule.title : ruleId}` : `Откат выполнен: ${rule ? rule.title : ruleId}`,
+      protect ? t('toastToggleProtected', { title: ruleTitle }) : t('toastToggleRolledBack', { title: ruleTitle }),
       'success'
     );
   } catch (err) {
@@ -1165,7 +1171,10 @@ function renderSplitTable() {
       ipCell = `<span style="color:var(--accent)">${escapeHtml(t('testing'))}</span>`;
     } else if (res) {
       if (res.apiResult) {
-        ipCell = `<span>${escapeHtml(res.apiResult.label)}</span>`;
+        const apiLabel = res.apiResult.i18nKey
+          ? t(res.apiResult.i18nKey, { code: res.apiResult.code || '—' })
+          : res.apiResult.label;
+        ipCell = `<span>${escapeHtml(apiLabel)}</span>`;
         geoCell = `<span class="muted">HTTP ${res.apiResult.code || '—'}</span>`;
         latCell = `<span class="muted">${res.latencyMs} ${escapeHtml(t('msUnit'))}</span> <button class="btn-recheck" data-svc-id="${def.id}" title="${escapeHtml(t('splitRetryTitle'))}">↻</button>`;
       } else if (!res.reachable) {
@@ -1249,7 +1258,7 @@ async function handleSingleServiceCheck(serviceId) {
     }
     state.splitResults[serviceId] = res;
   } catch (err) {
-    showToast(`Ошибка проверки ${serviceId}: ${err.message}`, 'error');
+    showToast(t('toastServiceErr', { id: serviceId, msg: err.message }), 'error');
   } finally {
     state.splitBusy.delete(serviceId);
     renderSplitTable();
@@ -1582,44 +1591,34 @@ function isRuleProtectedForTip(id) {
 function buildServiceTip(kind) {
   if (kind === 'webrtc') {
     const browsersNeedFix = ['chrome_geo_webrtc', 'edge_geolocation_webrtc', 'brave_geo_webrtc'].some((id) => !isRuleProtectedForTip(id));
-    return browsersNeedFix
-      ? '💡 Как исправить: Включите блокировку WebRTC на вкладке «🌐 Браузеры» или переведите VPN в режим полного перехвата UDP (TUN).'
-      : '💡 Защита WebRTC в GeoGuard уже включена! Если утечка остаётся — перезапустите браузер после включения политики или проверьте маршрутизацию UDP в вашем VPN (включите TUN-режим без обхода UDP).';
+    return browsersNeedFix ? t('tipWebrtcFix') : t('tipWebrtcAlready');
   }
   if (kind === 'lang') {
-    return '💡 Это настройка самого браузера: откройте настройки браузера → Языки, поставьте первым язык страны вашего VPN (или en-US) и уберите лишние языки.';
+    return t('tipLang');
   }
   if (kind === 'ipv6') {
     const needTeredo = !isRuleProtectedForTip('teredo_disable');
     const needIpv6 = !isRuleProtectedForTip('ipv6_full_disable');
-    if (needTeredo && needIpv6) {
-      return '💡 Как исправить: Включите «Отключение туннелирования IPv6 Teredo» или «Полное отключение IPv6» на вкладке «📡 Сеть и утечки».';
-    }
-    if (needIpv6) {
-      return '💡 Teredo в GeoGuard уже отключён. Если IPv6 всё ещё утекает — проблема в маршрутизации вашего VPN по IPv6 (включите IPv6 в VPN или активируйте «Полное отключение IPv6» на вкладке «📡 Сеть и утечки»).';
-    }
-    return '💡 Полное отключение IPv6 в GeoGuard уже включено! Перезагрузите ПК для применения настроек, либо проверьте ваш VPN/роутер.';
+    if (needTeredo && needIpv6) return t('tipIpv6Fix');
+    if (needIpv6) return t('tipIpv6TeredoDone');
+    return t('tipIpv6FullDone');
   }
   if (kind === 'split') {
-    return !isRuleProtectedForTip('browsers_disable_quic')
-      ? '💡 Как исправить: Отключите QUIC / HTTP3 на вкладке «🌐 Браузеры», проверьте правила маршрутизации в VPN и используйте глобальный TUN-режим.'
-      : '💡 Защита QUIC / HTTP3 в GeoGuard уже включена! Разные IP возникают из-за правил сплит-туннелинга в вашем VPN, прокси или роутере — отключите исключения и включите глобальный TUN-режим.';
+    return !isRuleProtectedForTip('browsers_disable_quic') ? t('tipSplitFix') : t('tipSplitAlready');
   }
   if (kind === 'dns') {
     const missing = [];
-    if (!isRuleProtectedForTip('smhnr_dns_leak')) missing.push('«Отключение SMHNR»');
-    if (!isRuleProtectedForTip('windows_doh_enforce')) missing.push('«Шифрованный DoH»');
+    if (!isRuleProtectedForTip('smhnr_dns_leak')) missing.push(t('tipDnsMissingSmnr'));
+    if (!isRuleProtectedForTip('windows_doh_enforce')) missing.push(t('tipDnsMissingDoh'));
     if (missing.length > 0) {
-      return `💡 Как исправить: Включите ${missing.join(' и ')} на вкладке «📡 Сеть и утечки», а в VPN задайте его собственный DNS.`;
+      return t('tipDnsFix', { items: missing.join(` ${t('tipJoinWord')} `) });
     }
-    return '💡 Все DNS-защиты GeoGuard (SMHNR и DoH) уже включены! Этот DNS-сервер задаётся вашим VPN-провайдером или роутером — настройте DNS внутри самого VPN-клиента.';
+    return t('tipDnsAlready');
   }
   if (kind === 'timezone') {
-    return !isRuleProtectedForTip('auto_timezone')
-      ? '💡 Как исправить: Отключите авто-часовой пояс на вкладке «🛡️ Система и приложения» и выставьте часовой пояс под страну вашего VPN.'
-      : '💡 Авто-часовой пояс в GeoGuard уже отключён! Текущий часовой пояс задан вручную в Windows — выберите пояс под страну вашего VPN в «Параметры Windows → Время и язык → Дата и время».';
+    return !isRuleProtectedForTip('auto_timezone') ? t('tipTzFix') : t('tipTzAlready');
   }
-  return '💡 Защиты GeoGuard применены — проверьте настройки маршрутизации и DNS в вашем VPN-клиенте (TUN-режим).';
+  return t('tipGeneral');
 }
 
 function refreshServiceTips() {
@@ -1689,10 +1688,11 @@ async function handleServicesCheck() {
       const webrtcAlreadyOn = !['chrome_geo_webrtc', 'edge_geolocation_webrtc', 'brave_geo_webrtc'].some((id) => !isRuleProtectedForTip(id));
       conflicts.push({
         severity: 'critical',
-        title: 'Утечка реального IP через WebRTC UDP!',
+        i18nKey: 'webrtc',
+        title: t('conflictWebrtcTitle'),
         detail: webrtcAlreadyOn
-          ? `Ваш основной выходной IP: ${mainIp}, но WebRTC STUN (UDP) раскрыл другой публичный IP: ${leakedUdpIps.join(', ')}. Политики WebRTC уже включены — проверьте маршрутизацию UDP в VPN (TUN) или перезапустите браузер.`
-          : `Ваш основной выходной IP: ${mainIp}, но WebRTC STUN (UDP) раскрыл другой публичный IP: ${leakedUdpIps.join(', ')}. Включите защиту WebRTC на вкладке «🌐 Браузеры».`
+          ? t('conflictWebrtcDetailOn', { mainIp, leaked: leakedUdpIps.join(', ') })
+          : t('conflictWebrtcDetailOff', { mainIp, leaked: leakedUdpIps.join(', ') })
       });
     }
 
@@ -1730,28 +1730,45 @@ async function handleServicesCheck() {
       if (!primaryMatches || !anyMatches) {
         conflicts.push({
           severity: 'high',
-          title: `Несоответствие языков браузера стране выхода (${ipCC})`,
-          detail: `Локальные языки браузера: ${localLangs.join(', ')}. В стране вашего выходного IP (${ip.country || ipCC}) обычно используются: ${expectedLangs.join(' / ')}. Сайты и ИИ-сервисы (Claude / ChatGPT) сверяют navigator.languages и Accept-Language со страной IP.`
+          i18nKey: 'lang',
+          title: t('conflictLangTitle', { cc: ipCC }),
+          detail: t('conflictLangDetail', { local: localLangs.join(', '), country: ip.country || ipCC, expected: expectedLangs.join(' / ') })
         });
       }
     }
 
     const detectConflictKind = (c) => {
-      const txt = `${c.title || ''} ${c.detail || ''}`.toLowerCase();
-      if (txt.includes('webrtc')) return 'webrtc';
-      if (txt.includes('язык') || txt.includes('language')) return 'lang';
-      if (txt.includes('ipv6')) return 'ipv6';
-      if (txt.includes('сплит') || txt.includes('разных ip')) return 'split';
-      if (txt.includes('dns')) return 'dns';
-      if (txt.includes('часов') || txt.includes('пояс') || txt.includes('регион') || txt.includes('стран')) return 'timezone';
+      if (c.i18nKey === 'webrtc') return 'webrtc';
+      if (c.i18nKey === 'lang') return 'lang';
+      if (c.i18nKey === 'ipv6_leak') return 'ipv6';
+      if (c.i18nKey === 'split_tunneling' || c.i18nKey === 'multi_ip') return 'split';
+      if (c.i18nKey === 'dns_leak' || c.i18nKey === 'multi_dns') return 'dns';
+      if (c.i18nKey === 'tz_leak' || c.i18nKey === 'geo_mismatch') return 'timezone';
       return 'general';
+    };
+
+    const localizeConflict = (c) => {
+      if (!c.i18nKey || c.i18nKey === 'webrtc' || c.i18nKey === 'lang') {
+        return { title: c.title, detail: c.detail };
+      }
+      const p = { ...(c.params || {}) };
+      if (c.i18nKey === 'ai_antifraud' && Array.isArray(p.tagKeys)) {
+        p.tags = p.tagKeys.map((k) => t('flag_' + k)).join(', ');
+      }
+      const titleKey = `conflict_${c.i18nKey}_title`;
+      const detailKey = `conflict_${c.i18nKey}_detail`;
+      return {
+        title: t(titleKey, p),
+        detail: t(detailKey, p)
+      };
     };
 
     // 1. Verdict / Conflicts
     verdictEl.innerHTML = conflicts.length > 0
       ? conflicts.map((c) => {
           const kind = detectConflictKind(c);
-          return `<div class="conflict-box mb-10" data-tip-kind="${kind}" data-tip="${escapeHtml(buildServiceTip(kind))}"><strong>⚠️ ${escapeHtml(c.title)}</strong>${escapeHtml(c.detail)}</div>`;
+          const locC = localizeConflict(c);
+          return `<div class="conflict-box mb-10" data-tip-kind="${kind}" data-tip="${escapeHtml(buildServiceTip(kind))}"><strong>⚠️ ${escapeHtml(locC.title)}</strong>${escapeHtml(locC.detail)}</div>`;
         }).join('')
       : `<div class="ok-box">${escapeHtml(t('svcConflictOk'))}</div>`;
     verdictEl.classList.remove('hidden');
@@ -1805,7 +1822,7 @@ async function handleServicesCheck() {
   } catch (err) {
     state.splitBusy.clear();
     renderSplitTable();
-    showToast(`Ошибка проверки сервисов: ${err.message}`, 'error');
+    showToast(t('toastServicesCheckErr', { msg: err.message }), 'error');
   } finally {
     btn.disabled = false;
     btn.textContent = t('btnRunServices');
@@ -1913,9 +1930,9 @@ async function handlePreset(preset) {
     if (rb) rb.classList.remove('hidden');
     renderAll();
     if (res.errors && res.errors.length > 0) {
-      showToast(`Применено с предупреждениями (${res.errors.length} не удалось: ${res.errors[0].title || res.errors[0].ruleId} — ${res.errors[0].error})`, 'error');
+      showToast(t('toastPresetWarn', { count: res.errors.length, title: res.errors[0].title || res.errors[0].ruleId, err: res.errors[0].error }), 'error');
     } else {
-      showToast('Пресет успешно применён!', 'success');
+      showToast(t('toastPresetOk'), 'success');
     }
   } catch (err) {
     showToast(err.message, 'error');
@@ -1939,9 +1956,9 @@ async function handleRestoreAll() {
     if (rb) rb.classList.remove('hidden');
     renderAll();
     if (res.errors && res.errors.length > 0) {
-      showToast(`Откат выполнен с предупреждениями (восстановлено: ${res.restoredCount}, ошибок: ${res.errors.length}).`, 'error');
+      showToast(t('toastRestoreWarn', { restored: res.restoredCount, errors: res.errors.length }), 'error');
     } else {
-      showToast(`Откат завершён (обработано правил: ${res.restoredCount}).`, 'success');
+      showToast(t('toastRestoreOk', { restored: res.restoredCount }), 'success');
     }
   } catch (err) {
     showToast(err.message, 'error');
@@ -1964,7 +1981,7 @@ async function handleClearCache() {
   try {
     state.scan = await api('/api/clear-cache', { method: 'POST' });
     renderAll();
-    showToast('Кэш геолокации LfSvc\\Cache очищен!', 'success');
+    showToast(t('toastCacheCleared'), 'success');
   } catch (err) {
     if (cacheEl) cacheEl.textContent = prevCacheText;
     showToast(err.message, 'error');
@@ -1995,7 +2012,7 @@ async function handleExport() {
     a.download = 'GeoGuard-Anti-AI.ps1';
     a.click();
     URL.revokeObjectURL(url);
-    showToast(`Экспортирован PowerShell-скрипт (${ids.length} правил).`, 'success');
+    showToast(t('toastExportedPs1', { count: ids.length }), 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -2023,7 +2040,7 @@ async function handleDownloadDebug() {
     a.download = `geoguard-debug-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('🐞 Debug-отчёт сохранён (личные данные вырезаны).', 'success');
+    showToast(t('toastDebugSaved'), 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -2102,7 +2119,7 @@ function bindEvents() {
       if (!val) return;
       try {
         await navigator.clipboard.writeText(val);
-        showToast(`📋 Скопировано: ${val}`, 'success');
+        showToast(t('toastCopied', { val }), 'success');
       } catch (_) {
         showToast(val, 'info');
       }
