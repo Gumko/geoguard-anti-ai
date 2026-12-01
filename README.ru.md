@@ -1,4 +1,4 @@
-# 🛡️ GeoGuard Anti-AI (v1.0.0)
+# 🛡️ GeoGuard Anti-AI
 
 [English](README.md) | **Русский** | [简体中文](README.zh.md)
 
