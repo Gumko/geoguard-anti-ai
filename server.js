@@ -1,0 +1,441 @@
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync, spawn } = require('child_process');
+let seaMod = null;
+let isSea = false;
+try {
+  seaMod = require('node:sea');
+  isSea = seaMod.isSea();
+} catch (_) {}
+const { CATEGORIES, GITHUB_SOURCES } = require('./rules');
+const {
+  scanSystem,
+  toggleRule,
+  applyBatch,
+  applyPreset,
+  restoreAll,
+  clearLocationCache,
+  generateExportScript
+} = require('./engine');
+const {
+  SPLIT_SERVICES,
+  scanAiAppsAndHistory,
+  scanInstalledBrowsers,
+  scanNetworkDeep,
+  runLiveIpLeakTest,
+  runServicesCheckSuite,
+  checkSingleService,
+  inspectIpDeep,
+  scanExifGpsFolder,
+  scanExifGpsBuffers
+} = require('./scanners');
+
+const PORT = Number(process.env.PORT) || 3847;
+const HOST = '127.0.0.1';
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon'
+};
+
+function sendJson(res, statusCode, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store'
+  });
+  res.end(body);
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 8 * 1024 * 1024) {
+        reject(new Error('Payload too large'));
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch (err) {
+        reject(new Error('Invalid JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+const serverErrors = [];
+
+function sanitizeDebugText(str) {
+  let s = String(str || '');
+  try {
+    const user = os.userInfo().username;
+    if (user && user.length > 1) {
+      s = s.replace(new RegExp(user.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '<USER>');
+    }
+  } catch (_) {}
+  try {
+    const host = os.hostname();
+    if (host && host.length > 1) {
+      s = s.replace(new RegExp(host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '<PC>');
+    }
+  } catch (_) {}
+  s = s.replace(/([A-Za-z]:\\Users\\)[^\\/\r\n]+/gi, '$1<USER>');
+  s = s.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '<IPv4>');
+  s = s.replace(/\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}\b/g, '<IPv6>');
+  s = s.replace(/\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b/g, '<MAC>');
+  s = s.replace(/\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g, '<GUID>');
+  return s;
+}
+
+function recordServerError(source, err) {
+  const msg = sanitizeDebugText(err && err.message ? err.message : String(err || 'Unknown error'));
+  serverErrors.push({
+    ts: new Date().toISOString(),
+    source: sanitizeDebugText(source),
+    message: msg
+  });
+  if (serverErrors.length > 80) serverErrors.shift();
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${HOST}:${PORT}`);
+  const pathname = url.pathname;
+
+  try {
+    if (pathname === '/api/meta' && req.method === 'GET') {
+      return sendJson(res, 200, { categories: CATEGORIES, sources: GITHUB_SOURCES, splitServices: SPLIT_SERVICES });
+    }
+
+    if (pathname === '/api/ping' && req.method === 'POST') {
+      markClientAlive();
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === '/api/window-closing' && req.method === 'POST') {
+      scheduleShutdownIfClosed();
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === '/api/scan' && req.method === 'GET') {
+      const data = await scanSystem();
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/ai-audit' && req.method === 'GET') {
+      const data = await scanAiAppsAndHistory();
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/browsers' && req.method === 'GET') {
+      const browsers = await scanInstalledBrowsers();
+      return sendJson(res, 200, { browsers });
+    }
+
+    if (pathname === '/api/network-deep' && req.method === 'GET') {
+      const data = await scanNetworkDeep();
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/live-ip-test' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const data = await runLiveIpLeakTest(body.geoName || '', body.timeZoneId || '');
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/services-check' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const data = await runServicesCheckSuite(body.geoName || '', body.timeZoneId || '');
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/check-service' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      if (!body.serviceId) return sendJson(res, 400, { error: 'Требуется serviceId' });
+      const data = await checkSingleService(body.serviceId);
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/ip-deep' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const data = await inspectIpDeep(body.ip || '');
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/scan-exif' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const data = scanExifGpsFolder(body.folderPath || '');
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/scan-exif-files' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const data = scanExifGpsBuffers(body.files || []);
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/toggle' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      if (!body.ruleId || typeof body.protect !== 'boolean') {
+        return sendJson(res, 400, { error: 'Требуются ruleId и protect (boolean)' });
+      }
+      const data = await toggleRule(body.ruleId, body.protect);
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/batch-toggle' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      if (!Array.isArray(body.ruleIds) || body.ruleIds.length === 0 || typeof body.protect !== 'boolean') {
+        return sendJson(res, 400, { error: 'Требуются ruleIds (непустой массив) и protect (boolean)' });
+      }
+      const data = await applyBatch(body.ruleIds, body.protect);
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/preset' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      if (!['minimal', 'balanced', 'paranoid'].includes(body.preset)) {
+        return sendJson(res, 400, { error: 'Неизвестный пресет' });
+      }
+      const result = await applyPreset(body.preset);
+      return sendJson(res, 200, result);
+    }
+
+    if (pathname === '/api/restore-all' && req.method === 'POST') {
+      const result = await restoreAll();
+      return sendJson(res, 200, result);
+    }
+
+    if (pathname === '/api/clear-cache' && req.method === 'POST') {
+      const data = await clearLocationCache();
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/debug-report' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const clientErrors = Array.isArray(body.clientErrors)
+        ? body.clientErrors.slice(-80).map((e) => ({
+            ts: e && e.ts ? String(e.ts) : new Date().toISOString(),
+            source: sanitizeDebugText(e && e.source ? e.source : 'client'),
+            message: sanitizeDebugText(e && e.message ? e.message : '')
+          }))
+        : [];
+      const osBuild = parseInt((os.release().split('.')[2] || '0'), 10);
+      let isAdmin = false;
+      try {
+        execFileSync('powershell.exe', [
+          '-NoProfile',
+          '-Command',
+          'exit ([int](-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)))'
+        ], { stdio: 'ignore', windowsHide: true });
+        isAdmin = true;
+      } catch (_) {}
+
+      const report = {
+        app: 'GeoGuard Anti-AI',
+        version: '1.0.0',
+        generatedAt: new Date().toISOString(),
+        runtime: {
+          mode: isSea ? 'portable-exe' : 'node',
+          nodeVersion: process.version,
+          platform: os.platform(),
+          arch: os.arch(),
+          osRelease: os.release(),
+          osBuild,
+          isAdmin
+        },
+        ui: {
+          lang: String(body.lang || 'en'),
+          activeTab: String(body.activeTab || 'system'),
+          viewport: String(body.viewport || ''),
+          browsers: Array.isArray(body.browsers)
+            ? body.browsers.map((b) => ({ key: b.key, installed: !!b.installed }))
+            : [],
+          ruleSummary: Array.isArray(body.rules)
+            ? body.rules.map((r) => ({
+                id: r.id,
+                applicable: r.applicable !== false,
+                status: r.status
+              }))
+            : []
+        },
+        serverErrors,
+        clientErrors
+      };
+      return sendJson(res, 200, report);
+    }
+
+    if (pathname === '/api/export-ps1' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const ids = Array.isArray(body.ruleIds) ? body.ruleIds : [];
+      const script = generateExportScript(ids);
+      res.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="GeoGuard-Anti-AI.ps1"'
+      });
+      return res.end(script);
+    }
+
+    const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+    const safePath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
+
+    if (isSea && seaMod) {
+      const assetKey = 'public/' + safePath.replace(/\\/g, '/');
+      if (!seaMod.getAssetKeys().includes(assetKey)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('Not Found');
+      }
+      const ext = path.extname(assetKey).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+      return res.end(Buffer.from(seaMod.getAsset(assetKey)));
+    }
+
+    const fullPath = path.join(PUBLIC_DIR, safePath);
+
+    if (!fullPath.startsWith(PUBLIC_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Not Found');
+    }
+
+    const ext = path.extname(fullPath).toLowerCase();
+    res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+    fs.createReadStream(fullPath).pipe(res);
+  } catch (err) {
+    recordServerError(pathname, err);
+    sendJson(res, 500, { error: err.message || 'Внутренняя ошибка сервера' });
+  }
+});
+
+function ensureAdminIfPortable() {
+  if (!isSea || process.argv.includes('--no-elevate') || process.argv.includes('--elevated')) return;
+  let isAdmin = false;
+  try {
+    execFileSync('powershell.exe', [
+      '-NoProfile',
+      '-Command',
+      'exit ([int](-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)))'
+    ], { stdio: 'ignore', windowsHide: true });
+    isAdmin = true;
+  } catch (_) {}
+  if (!isAdmin) {
+    try {
+      const exeEsc = process.execPath.replace(/'/g, "''");
+      execFileSync('powershell.exe', [
+        '-NoProfile',
+        '-Command',
+        `Start-Process -FilePath '${exeEsc}' -ArgumentList '--elevated' -Verb RunAs`
+      ], { stdio: 'ignore', windowsHide: true });
+      process.exit(0);
+    } catch (_) {
+      // User declined UAC — continue in standard user mode
+    }
+  }
+}
+
+function openPortableBrowser(port = PORT) {
+  if (!isSea || process.argv.includes('--no-browser')) return;
+  const appUrl = `http://${HOST}:${port}`;
+  const edgeCandidates = [
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe')
+  ];
+  const edgePath = edgeCandidates.find((p) => fs.existsSync(p));
+  try {
+    if (edgePath) {
+      spawn(edgePath, [`--app=${appUrl}`], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    } else {
+      spawn('cmd.exe', ['/c', 'start', '', appUrl], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    }
+  } catch (_) {}
+}
+
+function isGeoGuardRunningOnPort(port) {
+  return new Promise((resolve) => {
+    const req = http.get(`http://${HOST}:${port}/api/meta`, { timeout: 800 }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => resolve(res.statusCode === 200 && body.includes('"categories"')));
+    });
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => { req.destroy(); resolve(false); });
+  });
+}
+
+let hasSeenClient = false;
+let lastPingAt = Date.now();
+let shutdownTimer = null;
+
+function markClientAlive() {
+  hasSeenClient = true;
+  lastPingAt = Date.now();
+  if (shutdownTimer) {
+    clearTimeout(shutdownTimer);
+    shutdownTimer = null;
+  }
+}
+
+function scheduleShutdownIfClosed() {
+  if (!isSea || process.argv.includes('--no-browser')) return;
+  if (shutdownTimer) clearTimeout(shutdownTimer);
+  shutdownTimer = setTimeout(() => {
+    if (Date.now() - lastPingAt >= 3500) {
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 500);
+    }
+  }, 4000);
+}
+
+// Note: Edge/Chrome throttle setInterval in minimized windows, so rely on pagehide/beforeunload
+// and only use a generous 5-minute watchdog for crash recovery.
+if (isSea && !process.argv.includes('--no-browser')) {
+  setInterval(() => {
+    if (hasSeenClient && Date.now() - lastPingAt > 300000) {
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 500);
+    }
+  }, 30000).unref();
+}
+
+ensureAdminIfPortable();
+
+const MAX_PORT = PORT + 20;
+let candidatePort = PORT;
+let usedEphemeral = false;
+
+server.on('error', async (err) => {
+  if (err && err.code === 'EADDRINUSE') {
+    if (isSea && (await isGeoGuardRunningOnPort(candidatePort))) {
+      openPortableBrowser(candidatePort);
+      setTimeout(() => process.exit(0), 400);
+      return;
+    }
+    if (candidatePort < MAX_PORT) {
+      candidatePort++;
+      server.listen(candidatePort, HOST);
+      return;
+    }
+    if (!usedEphemeral) {
+      usedEphemeral = true;
+      server.listen(0, HOST);
+      return;
+    }
+  }
+  throw err;
+});
+
+server.listen(candidatePort, HOST, () => {
+  const actualPort = server.address() && typeof server.address() === 'object' ? server.address().port : candidatePort;
+  console.log(`GeoGuard Anti-AI запущен: http://${HOST}:${actualPort}`);
+  openPortableBrowser(actualPort);
+});

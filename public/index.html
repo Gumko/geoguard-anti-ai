@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeoGuard Anti-AI — Geolocation Leak & Telemetry Audit</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg?v=3" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="topProgressBar" class="top-progress hidden"></div>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo"><img src="/logo.svg?v=3" alt="GeoGuard Anti-AI" width="40" height="40" /></div>
+        <div>
+          <h1>GeoGuard <span class="accent">Anti-AI</span></h1>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="lang-switcher" id="langSwitcher" title="Language / Язык / 语言">
+          <button class="lang-btn active" data-lang="en">EN</button>
+          <button class="lang-btn" data-lang="ru">RU</button>
+          <button class="lang-btn" data-lang="zh">中文</button>
+        </div>
+        <button id="btnRescan" class="btn btn-secondary" data-i18n="btnScanWin">🖥️ Scan Windows</button>
+        <button id="btnScanEverything" class="btn btn-primary" data-i18n="btnScanAll">🚀 Scan Everything</button>
+        <button id="btnExport" class="btn btn-secondary" data-i18n="btnExport" data-i18n-tip="exportTip">📄 Export .ps1</button>
+        <button id="btnRestore" class="btn btn-danger-outline hidden" data-i18n="btnRestore">↩️ Restore All</button>
+        <button id="btnAbout" class="btn btn-secondary" data-i18n="btnAbout">ℹ️ About</button>
+      </div>
+    </header>
+
+    <!-- Live Scan Progress Banner -->
+    <div id="scanProgressBanner" class="scan-banner hidden">
+      <span class="spin-dot"></span>
+      <span id="scanProgressText">Scanning...</span>
+    </div>
+
+    <!-- Admin Warning Banner -->
+    <div id="adminWarning" class="alert-banner hidden">
+      <strong data-i18n="adminWarnTitle">⚠️ Running without Administrator privileges.</strong>
+      <span data-i18n="adminWarnBody">You can view full diagnostics and toggle user-level (HKCU) rules, but to change system services, browser policies (HKLM), firewall, and hosts, run</span> <code>GeoGuard-Admin.bat</code>.
+    </div>
+
+    <!-- Reboot Required Banner (shown after any setting change) -->
+    <div id="rebootBanner" class="alert-banner hidden" style="background:rgba(56,189,248,0.12);border-color:rgba(56,189,248,0.4);color:#bae6fd;">
+      <strong data-i18n="rebootTitle">🔄 Restart your PC to apply all changes.</strong>
+      <span data-i18n="rebootBody">System services, ETW loggers, IPv6/DNS policies, and browser policies take full effect after rebooting Windows.</span>
+    </div>
+
+    <!-- Hero Dashboard -->
+    <section class="dashboard-grid">
+      <div class="card score-card">
+        <div class="ring-wrapper">
+          <svg class="ring-svg" viewBox="0 0 120 120">
+            <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+            <circle id="scoreRing" class="ring-progress" cx="60" cy="60" r="52"></circle>
+          </svg>
+          <div class="ring-center">
+            <span id="scoreValue" class="score-number">--%</span>
+            <span class="score-label" data-i18n="scoreLabel">protection</span>
+          </div>
+        </div>
+        <div class="score-info">
+          <h2 id="scoreTitle" data-i18n="idleTitle">Ready to audit Windows</h2>
+          <p id="scoreDesc" class="muted" data-i18n="idleDesc">Auto-scan is disabled. Click «🖥️ Scan Windows» to audit your OS or «🚀 Scan Everything» for a full OS + IP & routes check.</p>
+          <div class="presets-row">
+            <span class="presets-label" data-i18n="presetsLabel">Quick presets:</span>
+            <button class="chip-btn" data-preset="minimal" data-i18n="presetMinimal">📍 Geolocation Only</button>
+            <button class="chip-btn" data-preset="balanced" data-i18n="presetBalanced">⚖️ Recommended</button>
+            <button class="chip-btn" data-preset="paranoid" data-i18n="presetParanoid">🔒 Maximum</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card stat-critical" data-quickfilter="critical">
+          <span class="stat-label" data-i18n="statCritical">Critical Leaks</span>
+          <strong id="statCritical" class="stat-num">0</strong>
+          <span class="stat-sub" data-i18n="statCriticalSub">GPS / Wi-Fi / Recall / Chrome</span>
+        </div>
+        <div class="stat-card stat-high" data-quickfilter="high">
+          <span class="stat-label" data-i18n="statHigh">High Risk</span>
+          <strong id="statHigh" class="stat-num">0</strong>
+          <span class="stat-sub" data-i18n="statHighSub">Browsers, network, telemetry</span>
+        </div>
+        <div class="stat-card stat-medium" data-quickfilter="medium_low">
+          <span class="stat-label" data-i18n="statMedium">Medium / Low</span>
+          <strong id="statMedium" class="stat-num">0</strong>
+          <span class="stat-sub" data-i18n="statMediumSub">Tasks, widgets, mDNS</span>
+        </div>
+        <div class="stat-card stat-protected" data-quickfilter="protected">
+          <span class="stat-label" data-i18n="statProtected">Protected</span>
+          <strong id="statProtected" class="stat-num">0</strong>
+          <span id="statTotal" class="stat-sub"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Primary Workspace Tabs -->
+    <nav class="main-nav" id="mainNav">
+      <button class="main-tab active" data-tab="system">
+        <span data-i18n="tabSystem">🛡️ System & Apps</span> <span class="tab-count" id="countSystem">0</span>
+      </button>
+      <button class="main-tab" data-tab="browsers">
+        <span data-i18n="tabBrowsers">🌐 Browsers</span> <span class="tab-count" id="countBrowsers">0</span>
+      </button>
+      <button class="main-tab" data-tab="network">
+        <span data-i18n="tabNetwork">📡 Network & Leaks</span> <span class="tab-count" id="countNetwork">0</span>
+      </button>
+      <span class="nav-divider" aria-hidden="true"></span>
+      <button class="main-tab main-tab-diag" data-tab="services">
+        <span data-i18n="tabServices">🧪 IP & Routes Check</span>
+      </button>
+      <button class="main-tab main-tab-diag" data-tab="exif">
+        <span class="tab-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span data-i18n="tabExif">Photo GPS Scanner</span>
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: SYSTEM & APPS ==================== -->
+    <section id="panel-system" class="tab-panel">
+      <div class="card mb-16">
+        <div class="section-head">
+          <h3 data-i18n="envFpTitle">🧬 OS Side-Channel Fingerprint (readable without GPS or Internet)</h3>
+          <span class="muted small" data-i18n="envFpSub">Readable by Claude Code, Codex, Antigravity, Cursor / Grok Build & any Win32 app</span>
+        </div>
+        <div class="diag-grid" id="envFpGrid">
+          <div class="diag-item">
+            <span class="diag-title" data-i18n="envLocale">System Locale</span>
+            <strong id="envLocale">—</strong>
+            <span class="diag-hint" data-i18n="envLocaleHint">Read via Intl / GetUserDefaultLocaleName</span>
+          </div>
+          <div class="diag-item">
+            <span class="diag-title" data-i18n="envCountryCurr">Windows Country & Currency</span>
+            <strong id="envCountryCurr">—</strong>
+            <span class="diag-hint" data-i18n="envCountryCurrHint">Currency symbol and number format reveal country</span>
+          </div>
+          <div class="diag-item">
+            <span class="diag-title" data-i18n="envDeviceRegion">Device Setup Region</span>
+            <strong id="envDeviceRegion">—</strong>
+            <span class="diag-hint" data-i18n="envDeviceRegionHint">Country chosen during Windows setup (HKLM\...\DeviceRegion)</span>
+          </div>
+          <div class="diag-item">
+            <span class="diag-title" data-i18n="envKeyboards">Keyboard Layouts</span>
+            <strong id="envKeyboards">—</strong>
+            <span class="diag-hint" data-i18n="envKeyboardsHint">Accessible via HKCU\Keyboard Layout</span>
+          </div>
+          <div class="diag-item">
+            <span class="diag-title" data-i18n="envProxy">Proxy Visibility (Env / WinINET)</span>
+            <strong id="envProxy">—</strong>
+            <span class="diag-hint" data-i18n="envProxyHint">AI clients inspect local proxy vars; TUN VPN hides it</span>
+          </div>
+          <div class="diag-item" style="grid-column: 1 / -1;">
+            <span class="diag-title" data-i18n="envMachineGuid">Persistent Windows Device ID (MachineGuid)</span>
+            <strong id="envMachineGuid" class="ip-mono">—</strong>
+            <span class="diag-hint" data-i18n="envMachineGuidHint">Read by Electron/CLI apps from HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid to link IPs across sessions</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col-panels">
+        <div class="card">
+          <div class="section-head">
+            <h3 data-i18n="aiAppsTitle">🤖 AI & Desktop Apps on This PC</h3>
+            <span class="muted small" data-i18n="aiAppsSub">Active connections & status</span>
+          </div>
+          <p class="muted small mb-10" data-i18n="aiAppsDesc">Desktop apps (Electron/Win32) like Claude, ChatGPT, Antigravity, and Cursor / Grok Build can query Windows Location API and hold direct TCP connections.</p>
+          <div id="aiAppsList" class="mini-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-head">
+            <h3 data-i18n="locHistTitle">🕒 App Location Access History</h3>
+            <span class="muted small" data-i18n="locHistSub">ConsentStore (timestamps)</span>
+          </div>
+          <p class="muted small mb-10" data-i18n="locHistDesc">Shows which apps have permission or actually requested your coordinates from Windows.</p>
+          <div id="locationHistoryList" class="mini-list"></div>
+        </div>
+      </div>
+
+      <div class="card mb-16">
+        <div class="section-head">
+          <h3 data-i18n="aiSecTitle">🔒 AI Agent Security Audit</h3>
+          <span class="muted small" data-i18n="aiSecSub">Backdoors, skill injections, token leaks, ALL_PROXY bypass & open AI ports</span>
+        </div>
+        <div id="aiSecurityList" class="mini-list"></div>
+      </div>
+
+      <div class="controls-bar">
+        <div class="tabs" id="systemSubTabs"></div>
+        <div class="filters-row">
+          <input type="search" id="searchInput" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="Search by title, registry key, service..." />
+          <div class="filter-pills" id="statusFilters">
+            <button class="pill active" data-filter="all" data-i18n="filterAll">All</button>
+            <button class="pill" data-filter="vulnerable" data-i18n="filterVuln">Vulnerable</button>
+            <button class="pill" data-filter="critical" data-i18n="filterCrit">Critical</button>
+            <button class="pill" data-filter="protected" data-i18n="filterProt">Protected</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="systemRulesContainer" class="rules-list"></div>
+    </section>
+
+    <!-- ==================== TAB 2: BROWSERS ==================== -->
+    <section id="panel-browsers" class="tab-panel hidden">
+      <div class="two-col-panels">
+        <div class="card">
+          <div class="section-head">
+            <h3 data-i18n="browsersInstalledTitle">🌐 Installed Browsers on This PC</h3>
+            <span class="muted small" data-i18n="browsersInstalledSub">Auto-detected</span>
+          </div>
+          <div id="installedBrowsersList" class="mini-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-head">
+            <h3 data-i18n="fpBoxTitle">🔬 What Websites (claude.ai / chatgpt.com) See Right Now</h3>
+            <button id="btnWebRtcTest" class="btn-xs" data-i18n="btnWebRtc">⚡ WebRTC Test</button>
+          </div>
+          <div class="diag-stack" id="browserFingerprintBox">
+            <div class="kv-row"><span data-i18n="fpTz">JS Timezone (Intl):</span><strong id="fpTimezone">—</strong></div>
+            <div class="kv-row"><span data-i18n="fpLang">Browser Languages & Date:</span><strong id="fpLanguages">—</strong></div>
+            <div class="kv-row"><span data-i18n="fpHw">Hardware (CPU / Screen):</span><strong id="fpHardware">—</strong></div>
+            <div class="kv-row"><span data-i18n="fpGpu">WebGL GPU / Canvas Hash:</span><strong id="fpGpu">—</strong></div>
+            <div class="kv-row"><span data-i18n="fpGeo">Geolocation API:</span><strong id="fpGeoPerm">—</strong></div>
+            <div class="kv-row"><span data-i18n="fpWebRtc">WebRTC Multi-STUN (Google/CF/Twilio):</span><strong id="fpWebRtc" data-i18n="fpWebRtcIdle">Click «WebRTC Test»</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub-heading" data-i18n="browserPoliciesHeading">Browser Protection Policies</h3>
+      <div id="browserRulesContainer" class="rules-list"></div>
+    </section>
+
+    <!-- ==================== TAB 3: NETWORK & LEAKS ==================== -->
+    <section id="panel-network" class="tab-panel hidden">
+      <div class="card mb-16">
+        <div class="section-head">
+          <h3 data-i18n="netDiagTitle">📡 Deep Network, Wi-Fi BSSID & Bluetooth Diagnostics</h3>
+          <span id="lastScanned" class="muted small"></span>
+        </div>
+        <div class="diag-grid">
+          <div class="diag-item">
+            <span class="diag-title" data-i18n="netGeo">OS & Region (GeoID)</span>
+            <strong id="diagGeo">—</strong>
+            <span class="diag-hint" id="diagOs">—</span>
+          </div>
+          <div class="diag-item">
+            <span class="diag-title" data-i18n="netBssid">Wi-Fi BSSID (Nearby Routers)</span>
+            <strong id="diagBssid">—</strong>
+            <span class="diag-hint" data-i18n="netBssidHint">More visible BSSIDs = more accurate Wi-Fi triangulation</span>
+          </div>
+          <div class="diag-item">
+            <span class="diag-title" data-i18n="netBt">Bluetooth Adapters</span>
+            <strong id="diagBluetooth">—</strong>
+            <span class="diag-hint" data-i18n="netBtHint">Bluetooth beacons can be used for proximity tracking</span>
+          </div>
+          <div class="diag-item">
+            <span class="diag-title" data-i18n="netCache">Geolocation Cache (LfSvc\Cache)</span>
+            <div class="diag-inline">
+              <strong id="diagCache">—</strong>
+              <button id="btnClearCache" class="btn-xs hidden" data-i18n="btnClearCache">🧹 Clear</button>
+            </div>
+            <span class="diag-hint" data-i18n="netCacheHint">Stores cached coordinates and router MAC addresses</span>
+          </div>
+        </div>
+
+        <div class="two-col-inner">
+          <div class="sub-box">
+            <span class="diag-title" data-i18n="netAdapters">Active Adapters, VPN & DNS Servers</span>
+            <div id="diagAdapters" class="mini-list mt-6">—</div>
+          </div>
+          <div class="sub-box">
+            <span class="diag-title" data-i18n="netIpv6Ntp">IPv6, NTP Server & Saved Wi-Fi Profiles (SSID)</span>
+            <div id="diagIpv6Ntp" class="mini-list mt-6">—</div>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub-heading" data-i18n="netRulesHeading">Network Toggles & Geolocation Domain Blocking (Hosts)</h3>
+      <div id="networkRulesContainer" class="rules-list"></div>
+    </section>
+
+    <!-- ==================== TAB 4: IP & ROUTES CHECK ==================== -->
+    <section id="panel-services" class="tab-panel hidden">
+      <div class="card mb-16">
+        <div class="section-head">
+          <div>
+            <h3 data-i18n="svcHeaderTitle">🧪 IP & Routes Check: How the Web, AI & Cloudflare See Your Exit</h3>
+            <p class="muted small" data-i18n="svcHeaderDesc">Read-only diagnostic section — modifies nothing in Windows. Requests run only when you click.</p>
+          </div>
+          <button id="btnRunServicesCheck" class="btn btn-primary" data-i18n="btnRunServices">⚡ Check IP & All Services</button>
+        </div>
+
+        <div class="tabs mt-6" id="serviceSubTabs">
+          <button class="tab-btn active" data-svctab="all" data-i18n="svcTabAll">📋 All Sections</button>
+          <button class="tab-btn" data-svctab="ipdeep" data-i18n="svcTabIpDeep">🔎 IP Inspector</button>
+          <button class="tab-btn" data-svctab="split" data-i18n="svcTabSplit">🔀 Split-Tunneling (31)</button>
+          <button class="tab-btn" data-svctab="ip" data-i18n="svcTabDns">🛡️ DNS, IPv6 & WebRTC</button>
+          <button class="tab-btn" data-svctab="cloudflare" data-i18n="svcTabCf">☁️ Cloudflare Nodes</button>
+        </div>
+      </div>
+
+      <div id="svcVerdictBox" class="mb-16 hidden"></div>
+
+      <div class="card mb-16 svc-section" data-svcsection="ipdeep">
+        <div class="section-head">
+          <div>
+            <h3 data-i18n="ipDeepTitle">🔎 Deep IP Inspector: Trust Score, ASN, rDNS, BGP, DNSBL & Risks</h3>
+            <span class="muted small" data-i18n="ipDeepSub">Leave empty to inspect your current exit IP, or enter any IPv4/IPv6 address</span>
+          </div>
+        </div>
+        <div class="exif-bar">
+          <input type="text" id="ipDeepInput" class="search-input" data-i18n-placeholder="ipDeepPlaceholder" placeholder="Leave empty for your current IP or enter any IP" />
+          <button id="btnIpDeepCheck" class="btn btn-primary" data-i18n="btnIpDeep">🔎 Inspect IP</button>
+        </div>
+        <div id="ipDeepResult" class="ip-result hidden"></div>
+      </div>
+
+      <div class="card mb-16 svc-section" data-svcsection="split">
+        <div class="section-head">
+          <div>
+            <h3 data-i18n="splitTitle">🔀 How Each Service Sees My IP & Reachability (31 Services)</h3>
+            <span class="muted small" data-i18n="splitSub">Double-click any row (or click ↻) to test just that single service!</span>
+          </div>
+          <span class="muted small" id="splitSummary"></span>
+        </div>
+        <div class="split-table-wrap">
+          <table class="split-table">
+            <thead>
+              <tr>
+                <th data-i18n="colService">Service</th>
+                <th data-i18n="colExitIp">Exit IP / Status</th>
+                <th data-i18n="colGeoIsp">Geolocation & ISP</th>
+                <th style="text-align:right;" data-i18n="colLatency">Latency</th>
+              </tr>
+            </thead>
+            <tbody id="splitTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="servicesResultsRoot" class="hidden">
+        <div class="card mb-16 svc-section" data-svcsection="ip">
+          <div class="section-head">
+            <h3 data-i18n="dnsCardTitle">🛡️ DNS Leak (×3), IPv6 & WebRTC UDP Check</h3>
+            <span class="muted small" data-i18n="dnsCardSub">Cross-checks external DNS resolver, IPv6, and WebRTC UDP exit against your main IP</span>
+          </div>
+          <div id="svcIpGrid" class="diag-grid" style="grid-template-columns: repeat(3, 1fr);"></div>
+        </div>
+
+        <div class="card mb-16 svc-section" data-svcsection="cloudflare">
+          <div class="section-head">
+            <h3 data-i18n="cfCardTitle">☁️ Cloudflare Edge Nodes (Split-Tunneling / TLS)</h3>
+            <span class="muted small" data-i18n="cfCardSub">Compares exit IP, edge colo, TLS version, and latency</span>
+          </div>
+          <div id="svcCfList" class="mini-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: PHOTO EXIF GPS ==================== -->
+    <section id="panel-exif" class="tab-panel hidden">
+      <div class="card mb-16">
+        <div class="section-head">
+          <h3 data-i18n="exifTitle">📷 Photo EXIF GPS Scanner</h3>
+          <span class="muted small" data-i18n="exifSub">Check before uploading photos to Claude / ChatGPT / social media</span>
+        </div>
+        <div class="exif-bar">
+          <input type="text" id="exifFolderInput" class="search-input" data-i18n-placeholder="exifPlaceholder" placeholder="Folder or file path (leave empty for Pictures folder)" />
+          <input type="file" id="exifFileInput" accept=".jpg,.jpeg,image/jpeg" multiple class="hidden" />
+          <button id="btnBrowseExif" type="button" class="btn btn-secondary" data-i18n="btnBrowseExif">📂 Browse...</button>
+          <button id="btnScanExif" class="btn btn-primary" data-i18n="btnScanExif">🔍 Scan Photos for GPS</button>
+        </div>
+        <div id="exifResult" class="exif-result hidden"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- First-Launch Welcome Language Modal -->
+  <div id="welcomeLangModal" class="modal-backdrop welcome-backdrop hidden">
+    <div class="modal-box welcome-box">
+      <div class="welcome-logo">
+        <img src="/logo.svg?v=3" alt="GeoGuard Anti-AI" width="58" height="58" />
+      </div>
+      <h2 class="welcome-app-title">GeoGuard <span class="accent">Anti-AI</span></h2>
+      <p class="welcome-lang-heading">Language • Язык • 选择语言</p>
+      <div class="welcome-lang-buttons">
+        <button type="button" class="welcome-lang-btn" data-pick-lang="en">
+          <span class="welcome-lang-name">English</span>
+        </button>
+        <button type="button" class="welcome-lang-btn" data-pick-lang="ru">
+          <span class="welcome-lang-name">Русский</span>
+        </button>
+        <button type="button" class="welcome-lang-btn" data-pick-lang="zh">
+          <span class="welcome-lang-name">中文</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- About Modal -->
+  <div id="aboutModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2><span data-i18n="aboutTitle">ℹ️ About GeoGuard Anti-AI</span> <span class="ver-tag">v1.0.0</span></h2>
+        <button id="btnCloseAbout" class="btn-xs" data-i18n="btnClose">✕ Close</button>
+      </div>
+      <p class="small mb-10" style="color:var(--accent);font-weight:600;" data-i18n="subtitle">Windows geolocation leak, browser, network & AI telemetry audit</p>
+      <p class="muted small mb-10" data-i18n="aboutDesc">
+        GeoGuard Anti-AI — zero-dependency local open-source tool to audit and selectively block Windows, browser, network, and Desktop/CLI geolocation & telemetry leaks from AI platforms and trackers. Every change is automatically backed up for one-click rollback.
+      </p>
+      <div class="debug-export-bar">
+        <button id="btnDownloadDebug" type="button" class="btn btn-secondary" data-i18n="btnDownloadDebug">🐞 Download Debug Report (No Personal Data)</button>
+        <span class="muted small" data-i18n="debugReportHint">Contains only error logs, OS build & rule statuses — IPs, usernames, PC name & MachineGuid are stripped.</span>
+      </div>
+      <h3 class="sub-heading" style="margin-top:12px;" data-i18n="aboutSourcesHeading">Analyzed Sources & GitHub Repositories</h3>
+      <div id="sourcesContainer" class="sources-grid"></div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirmModal" class="modal-backdrop hidden">
+    <div class="modal-box modal-confirm">
+      <div class="modal-head">
+        <h2 id="confirmModalTitle">⚠️ Внимание</h2>
+        <button id="btnConfirmClose" type="button" class="btn-xs">✕</button>
+      </div>
+      <p id="confirmModalText" class="confirm-text"></p>
+      <div class="confirm-actions">
+        <button id="btnConfirmCancel" type="button" class="btn btn-secondary" data-i18n="confirmCancel">Cancel</button>
+        <button id="btnConfirmOk" type="button" class="btn btn-danger" data-i18n="confirmOk">Enable anyway</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="batchActionBar" class="batch-bar hidden">
+    <div class="batch-info">
+      <strong id="batchCountText">Selected: 0</strong>
+      <button id="btnBatchSelectVisible" class="btn-xs" data-i18n="batchSelectVisible" title="Select all items in this section">☑️ Select all</button>
+      <button id="btnBatchClear" class="btn-xs" data-i18n="batchClear">✕ Clear</button>
+    </div>
+    <div class="batch-actions">
+      <button id="btnBatchRollback" class="btn btn-danger" data-i18n="batchRollback">↩️ Rollback selected</button>
+      <button id="btnBatchApply" class="btn btn-primary" data-i18n="batchApply">🛡️ Apply protection</button>
+    </div>
+  </div>
+
+  <div id="floatingTip" class="floating-tip hidden"></div>
+  <div id="toastContainer" class="toast-container"></div>
+  <script src="/i18n.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

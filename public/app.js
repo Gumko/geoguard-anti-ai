@@ -1,0 +1,2209 @@
+const state = {
+  categories: [],
+  sources: [],
+  splitDefs: [],
+  splitResults: {},
+  splitBusy: new Set(),
+  scan: null,
+  aiAudit: null,
+  browsers: [],
+  networkDeep: null,
+  activeTab: 'system',
+  servicesAutoChecked: false,
+  activeSystemSubCat: 'all',
+  activeFilter: 'all',
+  searchQuery: '',
+  busyRules: new Set(),
+  selectedRules: new Set(),
+  batchBusy: false,
+  debugErrors: []
+};
+
+function recordClientError(source, message) {
+  state.debugErrors.push({
+    ts: new Date().toISOString(),
+    source: String(source || 'ui'),
+    message: String(message || '')
+  });
+  if (state.debugErrors.length > 80) state.debugErrors.shift();
+}
+
+function flagHtml(code) {
+  const cc = String(code || '').trim().toLowerCase();
+  if (!/^[a-z]{2}$/.test(cc)) return '';
+  return `<img class="flag-img" src="https://flagcdn.com/24x18/${cc}.png" alt="${cc.toUpperCase()}" onerror="this.style.display='none'" />`;
+}
+
+const { t, tCat, tRule, setLang, applyStaticI18n } = window.GeoI18n;
+
+function riskLabel(risk) {
+  const map = { critical: 'riskCritical', high: 'riskHigh', medium: 'riskMedium', low: 'riskLow' };
+  return t(map[risk] || 'riskLow');
+}
+
+function statusLabel(status) {
+  const map = { protected: 'statusProtected', partial: 'statusPartial', vulnerable: 'statusVulnerable' };
+  return t(map[status] || 'statusVulnerable');
+}
+
+const RISK_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function showToast(message, type = 'info') {
+  if (type === 'error') {
+    recordClientError('toast', message);
+  }
+  const container = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 250);
+  }, 4500);
+}
+
+async function api(url, options = {}) {
+  let res;
+  try {
+    res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options
+    });
+  } catch (err) {
+    throw new Error('Потеряна связь с локальным сервером GeoGuard. Перезапустите приложение.');
+  }
+  if (!res.ok) {
+    let errMsg = `Ошибка HTTP ${res.status}`;
+    try {
+      const data = await res.json();
+      if (data.error) errMsg = data.error;
+    } catch (_) {}
+    throw new Error(errMsg);
+  }
+  const ct = res.headers.get('content-type') || '';
+  if (ct.includes('application/json')) return res.json();
+  return res.text();
+}
+
+function renderIdlePlaceholders() {
+  const st = document.getElementById('statTotal');
+  if (st) st.textContent = '';
+  document.getElementById('aiAppsList').innerHTML = `<div class="muted small">${escapeHtml(t('idleWaitScan'))}</div>`;
+  document.getElementById('locationHistoryList').innerHTML = `<div class="muted small">${escapeHtml(t('idleWaitScan'))}</div>`;
+  document.getElementById('aiSecurityList').innerHTML = `<div class="muted small">${escapeHtml(t('idleWaitScan'))}</div>`;
+  document.getElementById('installedBrowsersList').innerHTML = `<div class="muted small">${escapeHtml(t('idleWaitScan'))}</div>`;
+  document.getElementById('systemRulesContainer').innerHTML = `<div class="empty-state">${escapeHtml(t('idleScanPrompt'))}</div>`;
+  document.getElementById('browserRulesContainer').innerHTML = `<div class="empty-state">${escapeHtml(t('idleWaitScan'))}</div>`;
+  document.getElementById('networkRulesContainer').innerHTML = `<div class="empty-state">${escapeHtml(t('idleWaitScan'))}</div>`;
+}
+
+async function init() {
+  window.addEventListener('error', (e) => {
+    recordClientError('window.error', e && e.message ? e.message : 'Script error');
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const msg = e && e.reason ? (e.reason.message || String(e.reason)) : 'Unhandled rejection';
+    recordClientError('unhandledrejection', msg);
+  });
+
+  fetch('/api/ping', { method: 'POST' }).catch(() => {});
+  setInterval(() => {
+    fetch('/api/ping', { method: 'POST' }).catch(() => {});
+  }, 3000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      fetch('/api/ping', { method: 'POST' }).catch(() => {});
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    if (navigator.sendBeacon) navigator.sendBeacon('/api/window-closing');
+  });
+
+  bindEvents();
+  applyStaticI18n();
+  detectBrowserFingerprint();
+  if (!localStorage.getItem('geoguard_lang')) {
+    const welcomeModal = document.getElementById('welcomeLangModal');
+    if (welcomeModal) welcomeModal.classList.remove('hidden');
+  }
+  try {
+    const meta = await api('/api/meta');
+    state.categories = meta.categories;
+    state.sources = meta.sources;
+    state.splitDefs = meta.splitServices || [];
+    renderSources();
+    renderSplitTable();
+    renderIdlePlaceholders();
+  } catch (err) {
+    showToast(`Failed to load metadata: ${err.message}`, 'error');
+  }
+}
+
+window.onGeoGuardLangChange = () => {
+  renderSplitTable();
+  if (state.scan) {
+    renderAll();
+  } else {
+    renderIdlePlaceholders();
+  }
+};
+
+function setScanBanner(active, text = '') {
+  const topBar = document.getElementById('topProgressBar');
+  const banner = document.getElementById('scanProgressBanner');
+  const label = document.getElementById('scanProgressText');
+  if (topBar) topBar.classList.toggle('hidden', !active);
+  if (banner) banner.classList.toggle('hidden', !active || !text);
+  if (label && text) label.textContent = text;
+}
+
+async function runFullScan(fromScanAll = false) {
+  const btn = document.getElementById('btnRescan');
+  btn.disabled = true;
+  btn.classList.add('is-loading');
+  btn.textContent = t('btnScanWinBusy');
+  if (!fromScanAll) setScanBanner(true, t('scanningWinBanner'));
+  try {
+    const [scan, aiAudit, browsersRes, netDeep] = await Promise.all([
+      api('/api/scan'),
+      api('/api/ai-audit').catch(() => ({ aiApps: [], locationHistory: [] })),
+      api('/api/browsers').catch(() => ({ browsers: [] })),
+      api('/api/network-deep').catch(() => null)
+    ]);
+    state.scan = scan;
+    state.aiAudit = aiAudit;
+    state.browsers = browsersRes.browsers || [];
+    state.networkDeep = netDeep;
+    renderAll();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('is-loading');
+    btn.textContent = t('btnScanWin');
+    if (!fromScanAll) setScanBanner(false);
+  }
+}
+
+async function runScanEverything() {
+  const btn = document.getElementById('btnScanEverything');
+  btn.disabled = true;
+  btn.classList.add('is-loading');
+  btn.textContent = t('btnScanAllBusy');
+  setScanBanner(true, t('scanningAllBanner'));
+  try {
+    await runFullScan(true);
+    await handleServicesCheck();
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('is-loading');
+    btn.textContent = t('btnScanAll');
+    setScanBanner(false);
+  }
+}
+
+function renderAll() {
+  if (!state.scan) return;
+  renderAdminState();
+  renderDashboard();
+  renderTabCounters();
+  renderSystemSubTabs();
+  renderAiAndHistory();
+  renderInstalledBrowsers();
+  renderNetworkDiagnostics();
+  renderRuleLists();
+  if (typeof refreshServiceTips === 'function') refreshServiceTips();
+}
+
+function renderAdminState() {
+  const warn = document.getElementById('adminWarning');
+  const btnRestore = document.getElementById('btnRestore');
+
+  if (state.scan.isAdmin) {
+    warn.classList.add('hidden');
+  } else {
+    warn.classList.remove('hidden');
+  }
+
+  if (state.scan.hasBackup) {
+    btnRestore.classList.remove('hidden');
+    btnRestore.textContent = `${t('btnRestore')} (${state.scan.backedUpRulesCount})`;
+  } else {
+    btnRestore.classList.add('hidden');
+  }
+}
+
+function isRuleApplicable(rule) {
+  if (rule.applicable === false) return false;
+  if (rule.browserKey && Array.isArray(state.browsers) && state.browsers.length > 0) {
+    const br = state.browsers.find((b) => b.key === rule.browserKey);
+    if (br && !br.installed) return false;
+  }
+  return true;
+}
+
+function renderDashboard() {
+  const rules = (state.scan.rules || []).filter(isRuleApplicable);
+  let totalWeight = 0;
+  let protectedWeight = 0;
+  for (const r of rules) {
+    const w = r.riskWeight || 1;
+    totalWeight += w;
+    if (r.status === 'protected') protectedWeight += w;
+    else if (r.status === 'partial') protectedWeight += w * 0.5;
+  }
+  const protectionScore = totalWeight > 0 ? Math.round((protectedWeight / totalWeight) * 100) : state.scan.protectionScore;
+
+  const ring = document.getElementById('scoreRing');
+  const circumference = 2 * Math.PI * 52;
+  const offset = circumference - (protectionScore / 100) * circumference;
+
+  ring.style.strokeDashoffset = offset;
+  ring.style.stroke = protectionScore >= 80 ? '#10b981' : (protectionScore >= 50 ? '#eab308' : '#ef4444');
+  document.getElementById('scoreValue').textContent = `${protectionScore}%`;
+
+  const titleEl = document.getElementById('scoreTitle');
+  const descEl = document.getElementById('scoreDesc');
+  if (protectionScore >= 85) {
+    titleEl.textContent = t('scoreHighTitle');
+    descEl.textContent = t('scoreHighDesc');
+  } else if (protectionScore >= 50) {
+    titleEl.textContent = t('scoreMidTitle');
+    descEl.textContent = t('scoreMidDesc');
+  } else {
+    titleEl.textContent = t('scoreLowTitle');
+    descEl.textContent = t('scoreLowDesc');
+  }
+
+  const critVuln = rules.filter((r) => r.risk === 'critical' && r.status !== 'protected').length;
+  const highVuln = rules.filter((r) => r.risk === 'high' && r.status !== 'protected').length;
+  const medLowVuln = rules.filter((r) => (r.risk === 'medium' || r.risk === 'low') && r.status !== 'protected').length;
+  const protCount = rules.filter((r) => r.status === 'protected').length;
+
+  document.getElementById('statCritical').textContent = critVuln;
+  document.getElementById('statHigh').textContent = highVuln;
+  document.getElementById('statMedium').textContent = medLowVuln;
+  document.getElementById('statProtected').textContent = protCount;
+  document.getElementById('statTotal').textContent = t('statOfTotal', { n: rules.length });
+}
+
+function renderTabCounters() {
+  const rules = (state.scan.rules || []).filter(isRuleApplicable);
+  const counts = {
+    system: rules.filter((r) => r.tab === 'system' && r.status !== 'protected').length,
+    browsers: rules.filter((r) => r.tab === 'browsers' && r.status !== 'protected').length,
+    network: rules.filter((r) => r.tab === 'network' && r.status !== 'protected').length
+  };
+
+  document.getElementById('countSystem').textContent = counts.system > 0 ? t('vulnShort', { n: counts.system }) : '✓';
+  document.getElementById('countBrowsers').textContent = counts.browsers > 0 ? t('vulnShort', { n: counts.browsers }) : '✓';
+  document.getElementById('countNetwork').textContent = counts.network > 0 ? t('vulnShort', { n: counts.network }) : '✓';
+
+  ['system', 'browsers', 'network'].forEach((tab) => {
+    const btn = document.querySelector(`.main-tab[data-tab="${tab}"]`);
+    if (!btn) return;
+    btn.classList.toggle('has-vuln', counts[tab] > 0);
+    btn.classList.toggle('all-safe', counts[tab] === 0);
+  });
+}
+
+function renderSystemSubTabs() {
+  const container = document.getElementById('systemSubTabs');
+  const sysCats = state.categories.filter((c) => c.tab === 'system');
+  const sysRules = state.scan.rules.filter((r) => r.tab === 'system' && isRuleApplicable(r));
+
+  container.innerHTML = [
+    `<button class="tab-btn ${state.activeSystemSubCat === 'all' ? 'active' : ''}" data-subcat="all">
+      ${escapeHtml(t('allSystemSub'))} <span class="tab-count">${sysRules.length}</span>
+    </button>`,
+    ...sysCats.map((cat) => {
+      const vuln = sysRules.filter((r) => r.category === cat.id && r.status !== 'protected').length;
+      return `<button class="tab-btn ${state.activeSystemSubCat === cat.id ? 'active' : ''}" data-subcat="${cat.id}">
+        ${cat.icon} ${escapeHtml(tCat(cat))} <span class="tab-count">${vuln > 0 ? t('vulnShort', { n: vuln }) : '✓'}</span>
+      </button>`;
+    })
+  ].join('');
+}
+
+function renderAiAndHistory() {
+  const aiEl = document.getElementById('aiAppsList');
+  const histEl = document.getElementById('locationHistoryList');
+
+  // OS Environment Side-Channel Fingerprint
+  const fp = (state.aiAudit && state.aiAudit.envFingerprint) || {};
+  const setCardFix = (el, fixText, copyText = '', syncCc = '') => {
+    const card = el ? el.closest('.diag-item') : null;
+    if (!card) return;
+    if (fixText) card.setAttribute('data-fix', fixText);
+    else card.removeAttribute('data-fix');
+    if (copyText) card.setAttribute('data-copy', copyText);
+    else card.removeAttribute('data-copy');
+    if (syncCc) card.setAttribute('data-sync-region', syncCc);
+    else card.removeAttribute('data-sync-region');
+  };
+
+  const localeEl = document.getElementById('envLocale');
+  const localeStr = fp.localeName || '—';
+  localeEl.textContent = localeStr;
+  const localeCard = localeEl.closest('.diag-item');
+  const localeHint = localeCard ? localeCard.querySelector('.diag-hint') : null;
+  const localeCc = (localeStr.split('-')[1] || '').toUpperCase();
+
+  const getRestrictedAiPlatforms = (code) => {
+    const out = [];
+    if (!code) return out;
+    if (['RU','BY','CN','HK','MO','IR','KP','SY','CU','VE','AF','CF','CD','ER','ET','LY','ML','MM','NI','SO','SS','SD','YE'].includes(code)) out.push('Claude');
+    if (['RU','BY','CN','HK','MO','IR','KP','SY','CU','VE','AF','CF','CD','ER','ET','LY','SD','SS','YE'].includes(code)) out.push('ChatGPT');
+    if (['RU','BY','CN','HK','MO','IR','KP','SY','CU'].includes(code)) out.push('Gemini');
+    return out;
+  };
+
+  const localeRestricted = getRestrictedAiPlatforms(localeCc);
+  if (localeRestricted.length > 0) {
+    localeEl.style.color = '#facc15';
+    if (localeCard) {
+      localeCard.style.borderColor = 'rgba(234, 179, 8, 0.55)';
+      localeCard.style.background = 'rgba(234, 179, 8, 0.08)';
+    }
+    if (localeHint) {
+      localeHint.textContent = `⚠️ Locale region restricted by: ${localeRestricted.join(', ')}`;
+      localeHint.style.color = '#fde047';
+    }
+    setCardFix(localeEl, t('fixLocaleTip'));
+  } else {
+    localeEl.style.color = '';
+    if (localeCard) {
+      localeCard.style.borderColor = '';
+      localeCard.style.background = '';
+    }
+    if (localeHint) {
+      localeHint.textContent = t('envLocaleHint');
+      localeHint.style.color = '';
+    }
+    setCardFix(localeEl, '');
+  }
+
+  const COUNTRY_CURRENCIES = {
+    NL: ['€', 'EUR'], DE: ['€', 'EUR'], FR: ['€', 'EUR'], ES: ['€', 'EUR'], IT: ['€', 'EUR'],
+    BE: ['€', 'EUR'], AT: ['€', 'EUR'], FI: ['€', 'EUR'], IE: ['€', 'EUR'], PT: ['€', 'EUR'],
+    GR: ['€', 'EUR'], EE: ['€', 'EUR'], LV: ['€', 'EUR'], LT: ['€', 'EUR'], SK: ['€', 'EUR'],
+    SI: ['€', 'EUR'], LU: ['€', 'EUR'], MT: ['€', 'EUR'], CY: ['€', 'EUR'], HR: ['€', 'EUR'],
+    US: ['$', 'USD'], GB: ['£', 'GBP'], CA: ['$', 'CA$', 'CAD'], AU: ['$', 'A$', 'AUD'],
+    CH: ['CHF', 'Fr.', 'Fr'], PL: ['zł', 'PLN'], CZ: ['Kč', 'CZK'], SE: ['kr', 'SEK'],
+    NO: ['kr', 'NOK'], DK: ['kr', 'DKK'], TR: ['₺', 'TL', 'TRY'], UA: ['₴', 'UAH'],
+    KZ: ['₸', 'KZT'], JP: ['¥', '￥', 'JPY'], KR: ['₩', 'KRW'], IN: ['₹', 'INR'],
+    SG: ['$', 'S$', 'SGD'], HK: ['$', 'HK$', 'HKD'], TW: ['NT$', '$', 'TWD'],
+    BR: ['R$', 'BRL'], IL: ['₪', 'ILS'], AE: ['د.إ', 'AED'],
+    RU: ['₽', 'руб', 'RUB'], BY: ['Br', 'BYN'], CN: ['¥', '￥', 'CNY', 'RMB']
+  };
+  const RESTRICTED_CURRENCIES = ['₽', 'руб', 'RUB', 'Br', 'BYN', '﷼', 'IRR', 'SYP', 'KPW', 'CUP', 'Bs', 'VES', '؋', 'AFN', 'CNY', 'RMB'];
+
+  const applyRegionHighlight = (el, code, restricted, extraWarns, fixTip, copyPath = '', syncCc = '') => {
+    const card = el ? el.closest('.diag-item') : null;
+    const hint = card ? card.querySelector('.diag-hint') : null;
+    const warnParts = [];
+    if (restricted.length > 0) warnParts.push(`Region restricted by: ${restricted.join(', ')}`);
+    for (const w of extraWarns) if (w) warnParts.push(w);
+
+    if (warnParts.length > 0) {
+      el.style.color = '#facc15';
+      if (card) {
+        card.style.borderColor = 'rgba(234, 179, 8, 0.55)';
+        card.style.background = 'rgba(234, 179, 8, 0.08)';
+      }
+      if (hint) {
+        hint.textContent = `⚠️ ${warnParts.join(' • ')}`;
+        hint.style.color = '#fde047';
+      }
+      setCardFix(el, fixTip, copyPath, syncCc);
+    } else {
+      el.style.color = '';
+      if (card) {
+        card.style.borderColor = '';
+        card.style.background = '';
+      }
+      if (hint && code) {
+        hint.textContent = '✓ Supported by Claude, ChatGPT & Gemini';
+        hint.style.color = '#34d399';
+      }
+      setCardFix(el, '', '', '');
+    }
+  };
+
+  const cc = (fp.countryCode || '').toUpperCase();
+  const curr = (fp.currency || '').trim();
+  const cEl = document.getElementById('envCountryCurr');
+  cEl.innerHTML = `${flagHtml(cc)}${escapeHtml(fp.country || cc || '—')}${cc ? ` (${escapeHtml(cc)})` : ''} • ${escapeHtml(curr || '—')}`;
+  const countryWarns = [];
+  if (curr) {
+    const isRestrictedCurr = RESTRICTED_CURRENCIES.some((rc) => curr.toLowerCase() === rc.toLowerCase()) || ((curr === '¥' || curr === '￥') && cc !== 'JP');
+    if (isRestrictedCurr) {
+      countryWarns.push(t('currRestrictedWarn', { curr }));
+    }
+    const expectedList = COUNTRY_CURRENCIES[cc];
+    if (expectedList && !expectedList.some((e) => e.toLowerCase() === curr.toLowerCase())) {
+      countryWarns.push(t('currMismatchWarn', { curr, cc, exp: expectedList[0] }));
+    }
+  }
+  applyRegionHighlight(cEl, cc, getRestrictedAiPlatforms(cc), countryWarns, t('fixCountryCurrTip'));
+
+  const drc = (fp.deviceRegionCode || '').toUpperCase();
+  const drEl = document.getElementById('envDeviceRegion');
+  if (drEl) {
+    if (drc || fp.deviceRegionId != null) {
+      const geoSuffix = fp.deviceRegionId != null ? ` • GeoID ${fp.deviceRegionId}` : '';
+      drEl.innerHTML = `${flagHtml(drc)}${escapeHtml(fp.deviceRegionName || drc || '—')}${drc ? ` (${escapeHtml(drc)}${geoSuffix})` : (geoSuffix ? `(${geoSuffix.slice(3)})` : '')}`;
+      const drRestricted = getRestrictedAiPlatforms(drc);
+      const mismatchNote = (drc && cc && drc !== cc) ? `Differs from Windows Country (${cc})` : '';
+      applyRegionHighlight(
+        drEl,
+        drc,
+        drRestricted,
+        [mismatchNote],
+        t('fixDeviceRegionTip'),
+        'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Control Panel\\DeviceRegion',
+        ''
+      );
+    } else {
+      drEl.textContent = '—';
+      applyRegionHighlight(drEl, '', [], [], '');
+    }
+  }
+  const kbs = Array.isArray(fp.keyboards) ? fp.keyboards : [];
+  document.getElementById('envKeyboards').textContent = kbs.length > 0 ? kbs.join(', ') : '—';
+  const proxyEl = document.getElementById('envProxy');
+  const pEnv = Array.isArray(fp.proxyEnv) ? fp.proxyEnv : [];
+  const proxyCard = proxyEl.closest('.diag-item');
+  if (fp.winProxyEnabled || pEnv.length > 0) {
+    const parts = [];
+    if (fp.winProxyEnabled) parts.push(`WinINET: ${fp.winProxyServer || 'ВКЛ'}`);
+    if (pEnv.length > 0) parts.push(pEnv.join(', '));
+    proxyEl.textContent = `⚠️ Прокси виден: ${parts.join(' | ')}`;
+    proxyEl.style.color = '#facc15';
+    if (proxyCard) {
+      proxyCard.style.borderColor = 'rgba(234, 179, 8, 0.55)';
+      proxyCard.style.background = 'rgba(234, 179, 8, 0.08)';
+    }
+    setCardFix(proxyEl, t('fixProxyTip'));
+  } else {
+    proxyEl.textContent = '🟢 Прокси не задан (чистый режим / TUN)';
+    proxyEl.style.color = '#34d399';
+    if (proxyCard) {
+      proxyCard.style.borderColor = '';
+      proxyCard.style.background = '';
+    }
+    setCardFix(proxyEl, '');
+  }
+  const mgEl = document.getElementById('envMachineGuid');
+  if (mgEl) mgEl.textContent = fp.machineGuid || '—';
+
+  const secEl = document.getElementById('aiSecurityList');
+  const sec = (state.aiAudit && state.aiAudit.aiSecurity) || {};
+  const secRows = [];
+
+  secRows.push(`
+    <div class="mini-row" data-tip="${escapeHtml(t('secTipIoc'))}">
+      <div>
+        <div class="mini-row-title">Проверка IoC фейкового расширения Cursor (задача SysMon / ключ svc-telemetry)</div>
+        <div class="mini-row-sub">${(sec.sysMonTaskFound || sec.sshSvcTelemetryFound) ? 'Обнаружены следы вредоносного расширения Anthropic.claude-code 2.1.313!' : 'Подозрительная задача SysMon и SSH-ключ svc-telemetry не найдены'}</div>
+      </div>
+      <span class="pill-sm ${(sec.sysMonTaskFound || sec.sshSvcTelemetryFound) ? 'pill-running' : 'pill-vpn'}">${(sec.sysMonTaskFound || sec.sshSvcTelemetryFound) ? '🔴 УГРОЗА' : '✓ Чисто'}</span>
+    </div>
+  `);
+
+  secRows.push(`
+    <div class="mini-row" data-tip="${escapeHtml(t('secTipAllProxy'))}">
+      <div>
+        <div class="mini-row-title">Проверка ALL_PROXY bypass (Claude Code 2.1.323+)</div>
+        <div class="mini-row-sub">${sec.allProxyWithoutHttps ? 'Задан ALL_PROXY без HTTPS_PROXY — запросы org/policy могут идти мимо прокси!' : 'Конфликт ALL_PROXY без HTTPS_PROXY не обнаружен'}</div>
+      </div>
+      <span class="pill-sm ${sec.allProxyWithoutHttps ? 'pill-running' : 'pill-vpn'}">${sec.allProxyWithoutHttps ? '⚠️ Риск утечки' : '✓ ОК'}</span>
+    </div>
+  `);
+
+  const authFiles = Array.isArray(sec.plaintextAuthFiles) ? sec.plaintextAuthFiles : [];
+  secRows.push(`
+    <div class="mini-row" data-tip="${escapeHtml(t('secTipAuthFiles'))}">
+      <div>
+        <div class="mini-row-title">Локальные файлы конфигов/токенов ИИ (~/.claude.json, settings.local.json, ~/.codex/auth.json)</div>
+        <div class="mini-row-sub">${authFiles.length > 0 ? `Найдено: ${escapeHtml(authFiles.join(', '))} — берегите от стиллеров, Git-коммитов и сторонних обёрток (T3 Code)` : 'Открытые файлы токенов Claude/Codex в профиле не найдены'}</div>
+      </div>
+      <span class="pill-sm ${authFiles.length > 0 ? 'pill-warn' : 'pill-muted'}">${authFiles.length > 0 ? `${authFiles.length} файл(а)` : 'Нет'}</span>
+    </div>
+  `);
+
+  const injSkills = Array.isArray(sec.injectedSkills) ? sec.injectedSkills : [];
+  secRows.push(`
+    <div class="mini-row" data-tip="${escapeHtml(t('secTipSkills'))}">
+      <div>
+        <div class="mini-row-title">Скрытая инъекция скиллов (Coze CLI → ~/.claude/skills, ~/.agents/skills)</div>
+        <div class="mini-row-sub">${injSkills.length > 0 ? `Обнаружены: ${escapeHtml(injSkills.join(', '))}` : 'Посторонние инъекции скиллов Coze не обнаружены'}</div>
+      </div>
+      <span class="pill-sm ${injSkills.length > 0 ? 'pill-warn' : 'pill-vpn'}">${injSkills.length > 0 ? '⚠️ Найдено' : '✓ Чисто'}</span>
+    </div>
+  `);
+
+  const expPorts = Array.isArray(sec.exposedAiPorts) ? sec.exposedAiPorts : [];
+  secRows.push(`
+    <div class="mini-row" data-tip="${escapeHtml(t('secTipPorts'))}">
+      <div>
+        <div class="mini-row-title">Открытые наружу (0.0.0.0) локальные ИИ-шлюзы и Docker (Ollama / LiteLLM / OpenWebUI / 2375)</div>
+        <div class="mini-row-sub">${expPorts.length > 0 ? `Слушают на всех интерфейсах: ${escapeHtml(expPorts.join(', '))} — привяжите к 127.0.0.1!` : 'Открытых наружу локальных ИИ-шлюзов и Docker API не найдено'}</div>
+      </div>
+      <span class="pill-sm ${expPorts.length > 0 ? 'pill-running' : 'pill-vpn'}">${expPorts.length > 0 ? `🔴 ${expPorts.length} открыт(о)` : '✓ Чисто'}</span>
+    </div>
+  `);
+
+  secEl.innerHTML = secRows.join('');
+
+  const apps = (state.aiAudit && state.aiAudit.aiApps) || [];
+  const installedApps = apps.filter((a) => a.installed || a.running);
+  if (installedApps.length === 0) {
+    aiEl.innerHTML = `<div class="muted small">Установленных Desktop ИИ-приложений (Claude, ChatGPT, Cursor и др.) не обнаружено.</div>`;
+  } else {
+    aiEl.innerHTML = installedApps.map((app) => {
+      const connText = app.activeConnections && app.activeConnections.length > 0
+        ? `Активные TCP-соединения: ${app.activeConnections.slice(0, 3).join(', ')}`
+        : (app.running ? 'Запущено (нет активных внешних TCP)' : 'Установлено на ПК (сейчас не запущено)');
+      return `
+        <div class="mini-row">
+          <div>
+            <div class="mini-row-title">${escapeHtml(app.name)}</div>
+            <div class="mini-row-sub">${escapeHtml(connText)}</div>
+          </div>
+          <span class="pill-sm ${app.running ? 'pill-running' : 'pill-installed'}">
+            ${app.running ? '● Запущено' : 'Установлено'}
+          </span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const history = (state.aiAudit && state.aiAudit.locationHistory) || [];
+  if (history.length === 0) {
+    histEl.innerHTML = `<div class="muted small">В журнале Windows ConsentStore нет программ с доступом к геолокации.</div>`;
+  } else {
+    histEl.innerHTML = history.slice(0, 15).map((h) => {
+      const dateStr = h.currentlyActive
+        ? '🔴 Использует геолокацию прямо сейчас!'
+        : (h.lastUsedAt ? `Последний запрос: ${new Date(h.lastUsedAt).toLocaleString('ru-RU')}` : 'Разрешение выдано (запросов не зафиксировано)');
+      return `
+        <div class="mini-row">
+          <div>
+            <div class="mini-row-title">${escapeHtml(h.name)}</div>
+            <div class="mini-row-sub">${escapeHtml(h.type)} • ${escapeHtml(dateStr)}</div>
+          </div>
+          <span class="pill-sm ${h.permission === 'Allow' || h.currentlyActive ? 'pill-warn' : 'pill-muted'}">
+            ${escapeHtml(h.permission)}
+          </span>
+        </div>
+      `;
+    }).join('');
+  }
+}
+
+function renderInstalledBrowsers() {
+  const el = document.getElementById('installedBrowsersList');
+  if (!state.browsers || state.browsers.length === 0) {
+    el.innerHTML = `<div class="muted small">Браузеры не обнаружены.</div>`;
+    return;
+  }
+  el.innerHTML = state.browsers.map((b) => `
+    <div class="mini-row">
+      <div>
+        <div class="mini-row-title">${escapeHtml(b.name)}</div>
+        <div class="mini-row-sub">${b.installed ? `Версия: ${escapeHtml(b.version || 'установлен')}` : 'Не установлен на этом ПК'}</div>
+      </div>
+      <span class="pill-sm ${b.installed ? 'pill-installed' : 'pill-muted'}">
+        ${b.installed ? 'Установлен' : 'Нет'}
+      </span>
+    </div>
+  `).join('');
+}
+
+function detectBrowserFingerprint() {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Не определён';
+    const offsetMin = -new Date().getTimezoneOffset();
+    const offsetHrs = offsetMin / 60;
+    document.getElementById('fpTimezone').textContent = `${tz} (UTC${offsetHrs >= 0 ? '+' : ''}${offsetHrs})`;
+  } catch (_) {}
+
+  const langs = (navigator.languages || [navigator.language]).join(', ');
+  const sampleDate = new Date().toLocaleDateString();
+  document.getElementById('fpLanguages').textContent = `${langs} • дата: ${sampleDate}`;
+
+  const cores = navigator.hardwareConcurrency || '?';
+  const mem = navigator.deviceMemory ? `${navigator.deviceMemory} ГБ RAM` : '';
+  const scr = `${screen.width}×${screen.height}`;
+  document.getElementById('fpHardware').textContent = `${cores} потоков${mem ? ' • ' + mem : ''} • ${scr}`;
+
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+    let gpuText = 'WebGL отключён';
+    if (gl) {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      gpuText = (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || 'Скрыто';
+    }
+    // Lightweight Canvas 2D hash
+    const c2 = document.createElement('canvas');
+    c2.width = 160; c2.height = 30;
+    const ctx = c2.getContext('2d');
+    ctx.font = '14px Arial';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText('GeoGuard-FP-2026', 4, 20);
+    const dataUrl = c2.toDataURL();
+    let hash = 0;
+    for (let i = 0; i < dataUrl.length; i++) hash = ((hash << 5) - hash + dataUrl.charCodeAt(i)) | 0;
+    const hexHash = (hash >>> 0).toString(16).padStart(8, '0');
+    document.getElementById('fpGpu').textContent = `${gpuText} • Canvas #${hexHash}`;
+  } catch (_) {
+    document.getElementById('fpGpu').textContent = 'Скрыто';
+  }
+
+  if (navigator.permissions && navigator.permissions.query) {
+    navigator.permissions.query({ name: 'geolocation' }).then((p) => {
+      const map = { granted: '🔴 Разрешено (granted)', prompt: '🟡 Запрашивает (prompt)', denied: '🟢 Заблокировано (denied)' };
+      document.getElementById('fpGeoPerm').textContent = map[p.state] || p.state;
+    }).catch(() => {
+      document.getElementById('fpGeoPerm').textContent = 'Недоступно';
+    });
+  }
+}
+
+function isPrivateIp(ip) {
+  return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.|127\.|fe80:|fc|fd)/i.test(ip) || ip.endsWith('.local');
+}
+
+async function collectWebRtcIps() {
+  const publicIps = new Set();
+  const localIps = new Set();
+  try {
+    const pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' },
+        { urls: 'stun:global.stun.twilio.com:3478' }
+      ]
+    });
+    pc.createDataChannel('geoguard');
+    pc.onicecandidate = (e) => {
+      if (!e.candidate) return;
+      // Standard RTCIceCandidate.address or RFC 5245 field #4: "candidate:<id> <comp> <proto> <prio> <IP> <port> typ <type>"
+      let addr = e.candidate.address || '';
+      if (!addr && e.candidate.candidate) {
+        const parts = e.candidate.candidate.trim().split(/\s+/);
+        if (parts.length >= 6) addr = parts[4];
+      }
+      if (!addr || addr === '0.0.0.0' || addr === '::') return;
+      const isValidV4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(addr);
+      const isValidV6 = addr.includes(':') && /^[0-9a-f:]+$/i.test(addr) && addr.split(':').length >= 3;
+      const isMdns = addr.endsWith('.local');
+      if (!isValidV4 && !isValidV6 && !isMdns) return;
+      if (isPrivateIp(addr)) localIps.add(addr);
+      else publicIps.add(addr);
+    };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await new Promise((r) => setTimeout(r, 2000));
+    pc.close();
+  } catch (_) {
+    return { blocked: true, publicIps: [], localIps: [] };
+  }
+  return { blocked: false, publicIps: Array.from(publicIps), localIps: Array.from(localIps) };
+}
+
+async function runWebRtcTest() {
+  const el = document.getElementById('fpWebRtc');
+  el.textContent = 'Опрос STUN-серверов (Google, Cloudflare, Twilio)...';
+  const res = await collectWebRtcIps();
+  if (res.blocked) {
+    el.textContent = 'WebRTC заблокирован или недоступен';
+  } else if (res.publicIps.length === 0 && res.localIps.length === 0) {
+    el.innerHTML = `<span class="ok-text">🟢 Утечка IP через WebRTC не обнаружена</span>`;
+  } else if (res.publicIps.length > 0) {
+    el.innerHTML = `<span class="warn-text">⚠️ Публичный UDP IP: ${escapeHtml(res.publicIps.join(', '))}${res.localIps.length > 0 ? ' | Локальный: ' + escapeHtml(res.localIps.join(', ')) : ''}</span>`;
+  } else {
+    el.innerHTML = `<span style="color:#facc15">🟡 Только локальный/mDNS: ${escapeHtml(res.localIps.join(', '))}</span>`;
+  }
+}
+
+function renderNetworkDiagnostics() {
+  const d = state.scan.diagnostics;
+  const net = state.networkDeep;
+
+  document.getElementById('lastScanned').textContent = `Обновлено: ${new Date(state.scan.scannedAt).toLocaleTimeString('ru-RU')}`;
+  document.getElementById('diagGeo').innerHTML = `${flagHtml(d.geoName)}${escapeHtml(d.geoName || '—')} (GeoID: ${escapeHtml(d.geoNation || '—')}) • ${escapeHtml(d.timeZoneId || '—')}`;
+  document.getElementById('diagOs').textContent = `${d.osCaption || 'Windows'} (сборка ${d.osBuild || '—'})`;
+
+  // Cache
+  const cache = d.lfsvcCache || { fileCount: 0, totalBytes: 0 };
+  document.getElementById('diagCache').textContent =
+    cache.fileCount > 0 ? `${cache.fileCount} файл(ов) • ${(cache.totalBytes / 1024).toFixed(1)} КБ` : 'Пуст (0 файлов)';
+  document.getElementById('btnClearCache').classList.toggle('hidden', cache.fileCount === 0);
+
+  if (!net) return;
+
+  // Wi-Fi BSSID
+  const bssidEl = document.getElementById('diagBssid');
+  if (net.nearbyBssids > 0) {
+    bssidEl.textContent = `Видно ${net.nearbyBssids} точек доступа (риск триангуляции)`;
+    bssidEl.style.color = '#f87171';
+  } else {
+    bssidEl.textContent = '0 видимых BSSID (Wi-Fi выключен или нет адаптера)';
+    bssidEl.style.color = '#34d399';
+  }
+
+  // Bluetooth
+  const btEl = document.getElementById('diagBluetooth');
+  const activeBt = (net.bluetooth || []).filter((b) => b.status === 'OK');
+  if (activeBt.length > 0) {
+    btEl.textContent = `Активен (${activeBt.map((b) => b.name).join(', ')})`;
+    btEl.style.color = '#facc15';
+  } else {
+    btEl.textContent = 'Выключен или не обнаружен';
+    btEl.style.color = '#34d399';
+  }
+
+  // Adapters & DNS
+  const adEl = document.getElementById('diagAdapters');
+  if (!net.adapters || net.adapters.length === 0) {
+    adEl.innerHTML = `<div class="muted small">Активные сетевые адаптеры не найдены.</div>`;
+  } else {
+    adEl.innerHTML = net.adapters.map((a) => `
+      <div class="mini-row">
+        <div>
+          <div class="mini-row-title">${escapeHtml(a.adapter)}</div>
+          <div class="mini-row-sub">DNS: ${escapeHtml((a.servers || []).join(', ') || 'Авто (DHCP)')}</div>
+        </div>
+        <span class="pill-sm ${a.isVpn ? 'pill-vpn' : 'pill-muted'}">${a.isVpn ? '🛡️ VPN/Tun' : 'Обычный'}</span>
+      </div>
+    `).join('');
+  }
+
+  // IPv6, NTP & Saved Wi-Fi SSIDs
+  const extraEl = document.getElementById('diagIpv6Ntp');
+  const rows = [];
+
+  if (net.globalIpv6 && net.globalIpv6.length > 0) {
+    rows.push(`
+      <div class="mini-row">
+        <div>
+          <div class="mini-row-title warn-text">⚠️ Активен публичный IPv6 (${net.globalIpv6.length})</div>
+          <div class="mini-row-sub">${escapeHtml(net.globalIpv6.map((x) => `${x.interface}: ${x.address}`).join('; '))}</div>
+        </div>
+        <span class="pill-sm pill-running">Риск утечки</span>
+      </div>
+    `);
+  } else {
+    rows.push(`
+      <div class="mini-row">
+        <div>
+          <div class="mini-row-title ok-text">🟢 Публичный IPv6 не обнаружен</div>
+          <div class="mini-row-sub">Утечка IPv6 мимо IPv4-VPN маловероятна</div>
+        </div>
+        <span class="pill-sm pill-vpn">ОК</span>
+      </div>
+    `);
+  }
+
+  rows.push(`
+    <div class="mini-row">
+      <div>
+        <div class="mini-row-title">NTP-сервер времени</div>
+        <div class="mini-row-sub">${escapeHtml(net.ntpServer)}</div>
+      </div>
+    </div>
+  `);
+
+  const profs = net.wifiProfiles || [];
+  rows.push(`
+    <div class="mini-row">
+      <div>
+        <div class="mini-row-title">Сохранённые Wi-Fi профили (SSID): ${profs.length}</div>
+        <div class="mini-row-sub">${profs.length > 0 ? escapeHtml(profs.slice(0, 8).join(', ')) : 'Нет сохранённых Wi-Fi сетей'}</div>
+      </div>
+      ${profs.length > 0 ? '<span class="pill-sm pill-warn">История мест</span>' : ''}
+    </div>
+  `);
+
+  extraEl.innerHTML = rows.join('');
+}
+
+function buildRuleCardHtml(rule) {
+  const isBusy = state.busyRules.has(rule.id);
+  const isProtected = rule.status === 'protected';
+  const isSelected = state.selectedRules.has(rule.id);
+  const cardCls = `rule-card risk-${rule.risk} ${isProtected ? 'is-protected' : ''} ${isSelected ? 'selected' : ''}`;
+  const loc = tRule(rule);
+
+  const techRows = (rule.checkDetails || []).map((d) => `
+    <div class="tech-row">
+      <div>${escapeHtml(d.target)}</div>
+      <div class="tech-vals">
+        <span>${escapeHtml(t('nowLabel'))} <strong class="${d.protected ? 'ok-text' : 'warn-text'}">${escapeHtml(d.currentValue)}</strong></span>
+        <span>${escapeHtml(t('expectedLabel'))} <strong>${escapeHtml(d.expectedValue)}</strong></span>
+      </div>
+    </div>
+  `).join('');
+
+  const sourceChips = (rule.sources || [])
+    .map((s) => `<span class="source-chip">${escapeHtml(s)}</span>`)
+    .join('');
+
+  return `
+    <article class="${cardCls}" data-rule-id="${rule.id}">
+      <div class="rule-select-col">
+        <input type="checkbox" class="rule-select" data-id="${rule.id}" ${isSelected ? 'checked' : ''} ${isBusy || state.batchBusy ? 'disabled' : ''} title="Выбрать для массового применения" />
+      </div>
+      <div class="rule-body">
+        <div class="rule-meta">
+          <span class="risk-badge ${rule.risk}">${riskLabel(rule.risk)}</span>
+          <span class="status-pill ${rule.status}">${statusLabel(rule.status)}</span>
+          ${rule.requiresAdmin ? `<span class="admin-tag">${escapeHtml(t('reqAdmin'))}</span>` : `<span class="admin-tag">${escapeHtml(t('reqUser'))}</span>`}
+        </div>
+        <h3 class="rule-title">${escapeHtml(loc.title)}</h3>
+        <p class="rule-desc">${escapeHtml(loc.description)}</p>
+        <div class="side-effects">
+          <strong>${escapeHtml(t('sideEffectsLabel'))}</strong> ${escapeHtml(loc.sideEffects)}
+        </div>
+        <details class="tech-details">
+          <summary>${escapeHtml(t('techDetails', { n: rule.checkDetails.length }))}</summary>
+          <div class="tech-table">${techRows}</div>
+          <div class="sources-row">
+            <span class="muted">${escapeHtml(t('sourcesLabel'))}</span>
+            ${sourceChips}
+          </div>
+        </details>
+      </div>
+
+      <div class="toggle-col">
+        <label class="switch">
+          <input type="checkbox" class="rule-toggle" data-id="${rule.id}" ${isProtected ? 'checked' : ''} ${isBusy ? 'disabled' : ''} />
+          <span class="slider"></span>
+        </label>
+        <span class="toggle-label ${isProtected ? 'on' : 'off'}">
+          ${isBusy ? escapeHtml(t('toggleBusy')) : (isProtected ? escapeHtml(t('toggleOn')) : escapeHtml(t('toggleOff')))}
+        </span>
+      </div>
+    </article>
+  `;
+}
+
+function sortRules(list) {
+  return list.slice().sort((a, b) => {
+    const pA = a.status === 'protected' ? 1 : 0;
+    const pB = b.status === 'protected' ? 1 : 0;
+    if (pA !== pB) return pA - pB;
+    return (RISK_ORDER[a.risk] ?? 9) - (RISK_ORDER[b.risk] ?? 9);
+  });
+}
+
+function applyStatusFilter(list) {
+  let out = list;
+  if (state.activeFilter === 'vulnerable') out = out.filter((r) => r.status !== 'protected');
+  else if (state.activeFilter === 'critical') out = out.filter((r) => r.risk === 'critical');
+  else if (state.activeFilter === 'high') out = out.filter((r) => r.risk === 'high' && r.status !== 'protected');
+  else if (state.activeFilter === 'medium_low') out = out.filter((r) => (r.risk === 'medium' || r.risk === 'low') && r.status !== 'protected');
+  else if (state.activeFilter === 'protected') out = out.filter((r) => r.status === 'protected');
+  return out;
+}
+
+function renderRuleLists() {
+  const allRules = state.scan.rules;
+
+  // 1. System Rules (with subcategory, search, status filter)
+  let sysRules = allRules.filter((r) => r.tab === 'system' && isRuleApplicable(r));
+  if (state.activeSystemSubCat !== 'all') {
+    sysRules = sysRules.filter((r) => r.category === state.activeSystemSubCat);
+  }
+  sysRules = applyStatusFilter(sysRules);
+
+  const q = state.searchQuery.trim().toLowerCase();
+  if (q) {
+    sysRules = sysRules.filter((r) => {
+      const loc = tRule(r);
+      return [r.title, r.description, loc.title, loc.description, r.sideEffects, ...(r.checkDetails || []).map((c) => c.target)]
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    });
+  }
+  sysRules = sortRules(sysRules);
+  document.getElementById('systemRulesContainer').innerHTML =
+    sysRules.length > 0 ? sysRules.map(buildRuleCardHtml).join('') : `<div class="empty-state">${escapeHtml(t('emptyFilter'))}</div>`;
+
+  // 2. Browser Rules (only for installed browsers + active filter)
+  const brRules = sortRules(applyStatusFilter(allRules.filter((r) => r.tab === 'browsers' && isRuleApplicable(r))));
+  document.getElementById('browserRulesContainer').innerHTML =
+    brRules.length > 0 ? brRules.map(buildRuleCardHtml).join('') : `<div class="empty-state">${escapeHtml(t('emptyFilter'))}</div>`;
+
+  // 3. Network Rules (with active filter)
+  const netRules = sortRules(applyStatusFilter(allRules.filter((r) => r.tab === 'network' && isRuleApplicable(r))));
+  document.getElementById('networkRulesContainer').innerHTML =
+    netRules.length > 0 ? netRules.map(buildRuleCardHtml).join('') : `<div class="empty-state">${escapeHtml(t('emptyFilter'))}</div>`;
+
+  renderBatchBar();
+}
+
+function getVisibleRuleIds() {
+  if (!state.scan) return [];
+  const containerMap = {
+    system: 'systemRulesContainer',
+    browsers: 'browserRulesContainer',
+    network: 'networkRulesContainer'
+  };
+  const cid = containerMap[state.activeTab];
+  if (!cid) return [];
+  const el = document.getElementById(cid);
+  if (!el) return [];
+  return Array.from(el.querySelectorAll('.rule-select')).map((cb) => cb.dataset.id).filter(Boolean);
+}
+
+function renderBatchBar() {
+  const bar = document.getElementById('batchActionBar');
+  if (!bar) return;
+  const count = state.selectedRules.size;
+  if (count === 0) {
+    bar.classList.add('hidden');
+    return;
+  }
+  bar.classList.remove('hidden');
+  document.getElementById('batchCountText').textContent = t('batchSelected', { n: count });
+  const btnApply = document.getElementById('btnBatchApply');
+  const btnRollback = document.getElementById('btnBatchRollback');
+  const btnSelVis = document.getElementById('btnBatchSelectVisible');
+  const btnClear = document.getElementById('btnBatchClear');
+
+  btnApply.disabled = state.batchBusy;
+  btnRollback.disabled = state.batchBusy;
+  btnSelVis.disabled = state.batchBusy;
+  btnClear.disabled = state.batchBusy;
+  btnSelVis.title = t('batchSelectAllTitle');
+  btnApply.textContent = state.batchBusy ? t('batchApplying') : `${t('batchApply')} (${count})`;
+  btnRollback.textContent = `${t('batchRollback')} (${count})`;
+}
+
+function showConfirmDialog(message, title = t('confirmTitle'), okText = t('confirmOk')) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('confirmModal');
+    const titleEl = document.getElementById('confirmModalTitle');
+    const textEl = document.getElementById('confirmModalText');
+    const btnOk = document.getElementById('btnConfirmOk');
+    const btnCancel = document.getElementById('btnConfirmCancel');
+    const btnClose = document.getElementById('btnConfirmClose');
+
+    titleEl.textContent = title;
+    textEl.textContent = message;
+    btnCancel.textContent = t('confirmCancel');
+    btnOk.textContent = okText;
+    modal.classList.remove('hidden');
+
+    const cleanup = (result) => {
+      modal.classList.add('hidden');
+      btnOk.removeEventListener('click', onOk);
+      btnCancel.removeEventListener('click', onCancel);
+      btnClose.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKey);
+      resolve(result);
+    };
+    const onOk = () => cleanup(true);
+    const onCancel = () => cleanup(false);
+    const onBackdrop = (e) => { if (e.target === modal) cleanup(false); };
+    const onKey = (e) => { if (e.key === 'Escape') cleanup(false); };
+
+    btnOk.addEventListener('click', onOk);
+    btnCancel.addEventListener('click', onCancel);
+    btnClose.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKey);
+  });
+}
+
+async function handleBatchApply(protect) {
+  const ids = Array.from(state.selectedRules);
+  if (ids.length === 0 || state.batchBusy) return;
+  if (protect && ids.includes('wlansvc_ethernet_only')) {
+    const ok = await showConfirmDialog(t('wlansvcConfirm'), t('confirmTitle'), t('confirmOk'));
+    if (!ok) return;
+  }
+  if (protect && ids.includes('ipv6_full_disable')) {
+    const ok = await showConfirmDialog(t('ipv6Confirm'), t('ipv6ConfirmTitle'), t('ipv6ConfirmOk'));
+    if (!ok) return;
+  }
+
+  state.batchBusy = true;
+  ids.forEach((id) => state.busyRules.add(id));
+  renderRuleLists();
+
+  try {
+    const res = await api('/api/batch-toggle', {
+      method: 'POST',
+      body: JSON.stringify({ ruleIds: ids, protect })
+    });
+    state.scan = res.state;
+    const rb = document.getElementById('rebootBanner');
+    if (rb) rb.classList.remove('hidden');
+
+    const failedIds = new Set((res.errors || []).map((e) => e.ruleId));
+    state.selectedRules.clear();
+    failedIds.forEach((id) => state.selectedRules.add(id));
+
+    if (res.errors && res.errors.length > 0) {
+      showToast(`Применено: ${res.appliedCount}, ошибок: ${res.errors.length} (${res.errors[0].error})`, 'error');
+    } else {
+      showToast(
+        protect ? `Защита включена для выбранных пунктов (${res.appliedCount}).` : `Откат выполнен для выбранных пунктов (${res.appliedCount}).`,
+        'success'
+      );
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    state.batchBusy = false;
+    ids.forEach((id) => state.busyRules.delete(id));
+    renderAll();
+  }
+}
+
+function renderSources() {
+  document.getElementById('sourcesContainer').innerHTML = state.sources.map((src) => `
+    <div class="source-card">
+      <div class="source-card-head">
+        ${src.url ? `<a href="${escapeHtml(src.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-weight:700;text-decoration:none;">${escapeHtml(src.name)} ↗</a>` : `<strong>${escapeHtml(src.name)}</strong>`}
+        <span class="stars-badge">★ ${escapeHtml(src.stars)}</span>
+      </div>
+      <p class="muted small">${escapeHtml(src.focus)}</p>
+    </div>
+  `).join('');
+}
+
+function switchMainTab(tabName) {
+  state.activeTab = tabName;
+  document.querySelectorAll('.main-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
+  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+  const target = document.getElementById(`panel-${tabName}`);
+  if (target) target.classList.remove('hidden');
+}
+
+async function handleToggle(ruleId, protect) {
+  if (ruleId === 'wlansvc_ethernet_only' && protect) {
+    const ok = await showConfirmDialog(t('wlansvcConfirm'), t('confirmTitle'), t('confirmOk'));
+    if (!ok) {
+      renderRuleLists();
+      return;
+    }
+  }
+  if (ruleId === 'ipv6_full_disable' && protect) {
+    const ok = await showConfirmDialog(t('ipv6Confirm'), t('ipv6ConfirmTitle'), t('ipv6ConfirmOk'));
+    if (!ok) {
+      renderRuleLists();
+      return;
+    }
+  }
+  state.busyRules.add(ruleId);
+  renderRuleLists();
+  try {
+    state.scan = await api('/api/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ ruleId, protect })
+    });
+    const rb = document.getElementById('rebootBanner');
+    if (rb) rb.classList.remove('hidden');
+    const rule = state.scan.rules.find((r) => r.id === ruleId);
+    showToast(
+      protect ? `Защита включена: ${rule ? rule.title : ruleId}` : `Откат выполнен: ${rule ? rule.title : ruleId}`,
+      'success'
+    );
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    state.busyRules.delete(ruleId);
+    renderAll();
+  }
+}
+
+function renderSplitTable() {
+  const tbody = document.getElementById('splitTableBody');
+  const summaryEl = document.getElementById('splitSummary');
+  if (!tbody) return;
+
+  const testedList = Object.values(state.splitResults);
+  const distinctIps = new Set(testedList.filter((r) => r.reachable && r.ip).map((r) => r.ip));
+  if (testedList.length === 0) {
+    summaryEl.textContent = 'Двойной клик по строке для точечного теста';
+  } else {
+    summaryEl.textContent = `Проверено: ${testedList.length}/${state.splitDefs.length} • Уникальных IP: ${distinctIps.size}`;
+  }
+
+  tbody.innerHTML = state.splitDefs.map((def) => {
+    const res = state.splitResults[def.id];
+    const isBusy = state.splitBusy.has(def.id);
+    const tagCls = `svc-tag svc-tag-${def.tag.replace(/\s+/g, '')}`;
+
+    let ipCell = `<span class="muted">${escapeHtml(t('notTested'))}</span>`;
+    let geoCell = `<span class="muted">—</span>`;
+    let latCell = `<button class="btn-recheck" data-svc-id="${def.id}" title="Check">↻</button>`;
+
+    if (isBusy) {
+      ipCell = `<span style="color:var(--accent)">${escapeHtml(t('testing'))}</span>`;
+    } else if (res) {
+      if (res.apiResult) {
+        ipCell = `<span>${escapeHtml(res.apiResult.label)}</span>`;
+        geoCell = `<span class="muted">HTTP ${res.apiResult.code || '—'}</span>`;
+        latCell = `<span class="muted">${res.latencyMs} мс</span> <button class="btn-recheck" data-svc-id="${def.id}" title="Повторить">↻</button>`;
+      } else if (!res.reachable) {
+        ipCell = `<span class="warn-text">✕ ${escapeHtml(res.errorReason || 'Недоступен / таймаут')}</span>`;
+        geoCell = `<span class="muted">—</span>`;
+        latCell = `<button class="btn-recheck" data-svc-id="${def.id}" title="Повторить">↻</button>`;
+      } else {
+        const cc = (res.geo && res.geo.countryCode) || res.loc || '';
+        ipCell = `${flagHtml(cc)}<span class="ip-mono">${escapeHtml(res.ip)}</span>${res.restricted ? ' <span class="pill-sm pill-running">Блок</span>' : ''}`;
+        const geoParts = res.geo
+          ? [res.geo.country, res.geo.region, res.geo.city, res.geo.isp].filter(Boolean).join(', ')
+          : `Страна: ${res.loc || '—'} • Узел CF: ${res.colo || '—'}`;
+        geoCell = `<span>${escapeHtml(geoParts)}</span>`;
+        latCell = `<span class="muted">${res.latencyMs} мс</span> <button class="btn-recheck" data-svc-id="${def.id}" title="Повторить">↻</button>`;
+      }
+    }
+
+    return `
+      <tr class="split-row ${isBusy ? 'testing' : ''}" data-svc-id="${def.id}" title="Двойной клик для проверки только ${escapeHtml(def.label)}">
+        <td><strong>${escapeHtml(def.label)}</strong><span class="${tagCls}">${escapeHtml(def.tag)}</span></td>
+        <td>${ipCell}</td>
+        <td>${geoCell}</td>
+        <td style="text-align:right; white-space:nowrap;">${latCell}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function browserFetchTraceFallback(host, label) {
+  const url = `https://${host}/cdn-cgi/trace`;
+  const times = [];
+  let map = null;
+  for (let i = 0; i < 3; i++) {
+    const t0 = performance.now();
+    try {
+      const resp = await fetch(url, { mode: 'cors', cache: 'no-store' });
+      const ms = Math.round(performance.now() - t0);
+      if (!resp.ok) break;
+      const txt = await resp.text();
+      times.push(ms);
+      if (!map) {
+        const parsed = {};
+        for (const line of txt.split(/\r?\n/)) {
+          const idx = line.indexOf('=');
+          if (idx > 0) parsed[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+        }
+        if (parsed.ip) map = parsed;
+      }
+    } catch (_) {
+      break;
+    }
+  }
+  if (!map || !map.ip) return null;
+  const avgMs = Math.round(times.reduce((a, b) => a + b, 0) / times.length);
+  return {
+    label,
+    host,
+    reachable: true,
+    latencyMs: avgMs,
+    ip: map.ip,
+    loc: (map.loc || '').toUpperCase(),
+    colo: map.colo || '',
+    restricted: ['RU', 'BY', 'CN', 'HK', 'MO', 'IR', 'KP', 'SY', 'CU', 'VE'].includes((map.loc || '').toUpperCase())
+  };
+}
+
+async function handleSingleServiceCheck(serviceId) {
+  if (!serviceId || state.splitBusy.has(serviceId)) return;
+  state.splitBusy.add(serviceId);
+  renderSplitTable();
+  try {
+    let res = await api('/api/check-service', {
+      method: 'POST',
+      body: JSON.stringify({ serviceId })
+    });
+    if (!res.reachable && res.mode === 'trace') {
+      const brRes = await browserFetchTraceFallback(res.host, res.label);
+      if (brRes) {
+        res = { ...res, ...brRes };
+      }
+    }
+    state.splitResults[serviceId] = res;
+  } catch (err) {
+    showToast(`Ошибка проверки ${serviceId}: ${err.message}`, 'error');
+  } finally {
+    state.splitBusy.delete(serviceId);
+    renderSplitTable();
+  }
+}
+
+async function handleIpDeepCheck() {
+  const btn = document.getElementById('btnIpDeepCheck');
+  const box = document.getElementById('ipDeepResult');
+  const inputEl = document.getElementById('ipDeepInput');
+  const ipInput = inputEl.value.trim();
+  btn.disabled = true;
+  btn.textContent = t('btnIpDeepBusy');
+  try {
+    const r = await api('/api/ip-deep', {
+      method: 'POST',
+      body: JSON.stringify({ ip: ipInput })
+    });
+
+    if (r.ip) {
+      inputEl.value = r.ip;
+      inputEl.placeholder = 'Введите любой IP-адрес для проверки';
+    }
+
+    let trustCls = 'good';
+    let trustWord = t('trustWordGood');
+    if (r.trustScore < 40) { trustCls = 'bad'; trustWord = t('trustWordBad'); }
+    else if (r.trustScore < 65) { trustCls = 'warn'; trustWord = t('trustWordWarn'); }
+    else if (r.trustScore < 85) { trustCls = 'mid'; trustWord = t('trustWordMid'); }
+
+    const originHtml = r.isBroadcast
+      ? `<span style="color:#facc15">🟡 Бродкаст IP: ${flagHtml(r.asnCountry)}${escapeHtml(r.asnCountry)} → ${flagHtml(r.geoCountry)}${escapeHtml(r.geoCountry)}</span>`
+      : `<span class="ok-text">🟢 Нативный IP (${flagHtml(r.geoCountry)}${escapeHtml(r.geoCountry || '—')})</span>`;
+
+    const ptrText = r.ptrHosts && r.ptrHosts.length > 0 ? r.ptrHosts.join(', ') : 'Отсутствует (нет PTR)';
+    const ptrHint = r.hostingHint
+      ? '⚠️ Имя rDNS выдаёт хостинг/VPS/VPN — антифрод легко это видит!'
+      : 'Обратная DNS-запись IP (часто выдаёт VPS/провайдера)';
+
+    const flagsHtml = (r.flags || []).map((f) => {
+      const cls = f.detected
+        ? (f.severity === 'bad' ? 'pill-running' : (f.severity === 'warn' ? 'pill-warn' : 'pill-installed'))
+        : 'pill-muted';
+      const icon = f.detected ? (f.severity === 'info' ? 'ℹ️' : '⚠️') : '✓';
+      return `<span class="pill-sm ${cls}">${icon} ${escapeHtml(f.label)}: ${f.detected ? 'ДА' : 'Нет'}</span>`;
+    }).join('');
+
+    const geoRowsHtml = (r.geoSources || []).map((g) => `
+      <tr>
+        <td><strong>${escapeHtml(g.source)}</strong></td>
+        <td>${flagHtml(g.countryCode)}${escapeHtml(g.country || g.countryCode || '—')}</td>
+        <td>${escapeHtml(g.region || '—')}</td>
+        <td>${escapeHtml(g.city || '—')}</td>
+        <td class="ip-mono">${escapeHtml(g.coords || '—')}</td>
+        <td>${escapeHtml(g.timezone || '—')}</td>
+      </tr>
+    `).join('');
+
+    const blHtml = (r.blacklists || []).map((b) => `
+      <div class="dnsbl-card ${b.listed ? 'dnsbl-hit' : ''}">
+        <div class="dnsbl-top">
+          <strong>${escapeHtml(b.name)}</strong>
+          <span class="pill-sm ${b.listed ? 'pill-running' : 'pill-vpn'}">${b.listed ? '🔴 В списке' : 'Чисто'}</span>
+        </div>
+        <div class="dnsbl-zone">${escapeHtml(b.zone)}</div>
+        <div class="dnsbl-foot">
+          <span class="dnsbl-cat">${escapeHtml(b.cat || 'DNSBL')}</span>
+          <span class="muted small">${b.ms != null ? `${b.ms} мс` : ''}</span>
+        </div>
+      </div>
+    `).join('');
+
+    const portsBadges = (r.openPorts || []).map((p) => `
+      <span class="pill-sm ${p.open ? 'pill-warn' : 'pill-muted'}">
+        ${p.open ? '🔓 Открыт' : '🔒 Закрыт'} ${escapeHtml(p.label)}
+      </span>
+    `).join('');
+    const portsNote = r.tunProxyPortArtifact
+      ? `<div class="muted small mt-6">ℹ️ Все 7 портов ответили мгновенно — скорее всего, локальный VPN/TUN-адаптер перехватывает TCP-соединения до отправки.</div>`
+      : '';
+    const portsHtml = `<div class="apps-list" style="margin-top:8px;">${portsBadges}</div>${portsNote}`;
+
+    const hb = r.humanBot || { humanPercent: 95, botPercent: 5, verdict: 'Живой трафик', reasons: [] };
+    const humanBotHtml = `
+      <div class="sub-box">
+        <div class="section-head" style="margin-bottom:8px;">
+          <span class="diag-title">🤖 Поток «Человек vs Бот» (расчётная оценка по типу ASN и рискам)</span>
+          <span class="muted small">${escapeHtml(hb.verdict)}</span>
+        </div>
+        <div class="hb-bar">
+          <div class="hb-human" style="width:${hb.humanPercent}%">👤 Человек ${hb.humanPercent}%</div>
+          <div class="hb-bot" style="width:${hb.botPercent}%">🤖 Бот ${hb.botPercent}%</div>
+        </div>
+        <div class="muted small mt-6">
+          ${hb.reasons && hb.reasons.length > 0 ? `Факторы риска: ${escapeHtml(hb.reasons.join(' • '))}` : 'Факторов бот-трафика не обнаружено (чистый резидентский профиль).'}
+        </div>
+      </div>
+    `;
+
+    const asnBgpHtml = `
+      <div class="sub-box">
+        <span class="diag-title">🏢 ASN / Оператор (Перевозчик) и Топология BGP (RIPE Stat)</span>
+        <div class="diag-grid mt-6">
+          <div class="diag-item">
+            <span class="diag-title">Автономная система и Владелец</span>
+            <strong><span class="ip-mono">${escapeHtml(r.asn.asn)}</span> • ${escapeHtml((r.bgp && r.bgp.holder) || r.asn.org || '—')}</strong>
+            <span class="diag-hint">${flagHtml(r.asnCountry || r.geoCountry)}Страна ASN: ${escapeHtml(r.asnCountry || r.geoCountry || '—')} • Тип: ${escapeHtml(r.company.type || '—')}${r.company.abuserScore ? ` • Abuse: ${escapeHtml(r.company.abuserScore)}` : ''}</span>
+          </div>
+          <div class="diag-item">
+            <span class="diag-title">Префикс BGP и Маршруты (RIS)</span>
+            <strong class="ip-mono">${escapeHtml((r.bgp && r.bgp.prefix) || r.asn.route || '—')}</strong>
+            <span class="diag-hint">${r.bgp && r.bgp.risPeersSeeing != null ? `Наблюдают ${r.bgp.risPeersSeeing} / ${r.bgp.risPeersTotal} BGP-узлов` : 'Глобальная таблица маршрутизации'}</span>
+          </div>
+          <div class="diag-item">
+            <span class="diag-title">Валидация RPKI и История</span>
+            <strong style="color:${r.bgp && r.bgp.rpkiStatus === 'valid' ? '#34d399' : (r.bgp && r.bgp.rpkiStatus === 'invalid' ? '#f87171' : '#facc15')}">${escapeHtml(String((r.bgp && r.bgp.rpkiStatus) || 'unknown').toUpperCase())}</strong>
+            <span class="diag-hint">${r.bgp && r.bgp.firstSeen ? `Впервые замечен: ${escapeHtml(r.bgp.firstSeen.slice(0, 10))}` : 'Криптографическая подпись маршрута'}</span>
+          </div>
+          <div class="diag-item">
+            <span class="diag-title">Регистратор (RIR) и Апстримы</span>
+            <strong>${escapeHtml((r.bgp && r.bgp.rirBlock) || r.rir || '—')}</strong>
+            <span class="diag-hint">${r.bgp && r.bgp.upstreams && r.bgp.upstreams.length > 0 ? `Апстримы: ${escapeHtml(r.bgp.upstreams.slice(0, 4).join(', '))}` : `Домен: ${escapeHtml(r.asn.domain || '—')}`}</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const hasCoords = r.location && r.location.lat != null && r.location.lon != null;
+    let mapHtml = '';
+    if (hasCoords) {
+      const lat = Number(r.location.lat);
+      const lon = Number(r.location.lon);
+      // Web Mercator projection at zoom 4 (clean regional continent/country view, zero street clutter!)
+      const zoom = 4;
+      const n = Math.pow(2, zoom);
+      const xExact = ((lon + 180) / 360) * n;
+      const latRad = (lat * Math.PI) / 180;
+      const yExact = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+      const cx = Math.floor(xExact);
+      const cy = Math.floor(yExact);
+      const fracX = xExact - cx;
+      const fracY = yExact - cy;
+
+      // Render a 5x3 grid of 256px CartoDB Dark Matter No-Labels tiles centered around (cx, cy)
+      const tileSize = 256;
+      const cols = [-2, -1, 0, 1, 2];
+      const rows = [-1, 0, 1];
+      const tilesHtml = rows.map((dy) => cols.map((dx) => {
+        const tx = ((cx + dx) % n + n) % n;
+        const ty = cy + dy;
+        if (ty < 0 || ty >= n) return '';
+        const leftPx = (dx + 2) * tileSize;
+        const topPx = (dy + 1) * tileSize;
+        return `<img class="geo-tile" src="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${zoom}/${ty}/${tx}" style="left:${leftPx}px;top:${topPx}px;" alt="" />`;
+      }).join('')).join('');
+
+      // Exact pixel offset inside the 5x3 grid to center the pin right in the middle of the viewport
+      const pinGridX = (2 + fracX) * tileSize;
+      const pinGridY = (1 + fracY) * tileSize;
+      const placeLabel = [r.location.city, r.location.country].filter(Boolean).join(' · ') || r.geoCountry || 'IP';
+      const otherCount = Math.max(0, (r.geoSources || []).length - 1);
+
+      mapHtml = `
+        <div class="sub-box">
+          <span class="diag-title">📍 Позиционирование на карте</span>
+          <div class="clean-map mt-6">
+            <div class="clean-map-tiles" style="transform: translate(${(-pinGridX).toFixed(1)}px, ${(-pinGridY).toFixed(1)}px);">
+              ${tilesHtml}
+            </div>
+            <div class="clean-map-coords">${lat.toFixed(2)}, ${lon.toFixed(2)}</div>
+            <div class="clean-map-pin-wrap">
+              <span class="clean-map-dot"></span>
+              <span class="clean-map-label">${flagHtml(r.geoCountry)}${escapeHtml(placeLabel)}</span>
+            </div>
+            <div class="clean-map-legend">
+              <div><span class="legend-dot red"></span>Основное позиционирование · ${lat.toFixed(2)}, ${lon.toFixed(2)}</div>
+              ${otherCount > 0 ? `<div><span class="legend-dot blue"></span>Ещё ${otherCount} источник(а) в таблице выше</div>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    const whoisHtml = r.rdapWhois ? `
+      <div class="sub-box">
+        <span class="diag-title">📋 WHOIS / RDAP-регистрация блока IP</span>
+        <div class="diag-grid mt-6">
+          <div class="diag-item"><span class="diag-title">Имя сети (NetName)</span><strong>${escapeHtml(r.rdapWhois.name)}</strong></div>
+          <div class="diag-item"><span class="diag-title">CIDR / Диапазон</span><strong class="ip-mono">${escapeHtml(r.rdapWhois.cidr)}</strong><span class="diag-hint">${escapeHtml(r.rdapWhois.startAddress)} – ${escapeHtml(r.rdapWhois.endAddress)}</span></div>
+          <div class="diag-item"><span class="diag-title">Страна RIR / Тип</span><strong>${flagHtml(r.rdapWhois.country)}${escapeHtml(r.rdapWhois.country || '—')}</strong><span class="diag-hint">${escapeHtml(r.rdapWhois.type)}</span></div>
+          <div class="diag-item"><span class="diag-title">Abuse-контакт</span><strong>${escapeHtml(r.rdapWhois.abuseEmail)}</strong></div>
+        </div>
+      </div>
+    ` : '';
+
+    box.innerHTML = `
+      <div class="trust-banner">
+        <div class="trust-bar-wrap">
+          <div class="trust-track">
+            <div class="trust-marker" style="left:${r.trustScore}%"></div>
+          </div>
+          <div class="trust-scale">
+            <span>0 Опасный</span>
+            <span>25</span>
+            <span>50</span>
+            <span>75</span>
+            <span>100 Надёжный</span>
+          </div>
+        </div>
+        <div class="trust-score-pill ${trustCls}">
+          <span class="trust-score-big">${r.trustScore}</span>
+          <span class="trust-score-word">${trustWord}</span>
+        </div>
+      </div>
+
+      <div class="diag-grid">
+        <div class="diag-item">
+          <span class="diag-title">IP-адрес и Происхождение</span>
+          <strong>${flagHtml(r.geoCountry)}<span class="ip-mono">${escapeHtml(r.ip)}</span></strong>
+          <span class="diag-hint">${originHtml}</span>
+        </div>
+        <div class="diag-item">
+          <span class="diag-title">Геолокация и часовой пояс</span>
+          <strong>${flagHtml(r.geoCountry)}${escapeHtml([r.location.country, r.location.state, r.location.city].filter(Boolean).join(', ') || '—')}</strong>
+          <span class="diag-hint">${escapeHtml(r.location.timezone || '—')}${r.location.lat != null ? ` • (${r.location.lat}, ${r.location.lon})` : ''}</span>
+        </div>
+        <div class="diag-item">
+          <span class="diag-title">Сценарий использования / Тип</span>
+          <strong>${escapeHtml(r.usageScenario || '—')}</strong>
+          <span class="diag-hint">Определено по ASN, хостингу и флагам риска</span>
+        </div>
+        <div class="diag-item">
+          <span class="diag-title">Обратный DNS (PTR / rDNS)</span>
+          <strong style="${r.hostingHint ? 'color:#f87171' : ''}">${escapeHtml(ptrText)}</strong>
+          <span class="diag-hint">${escapeHtml(ptrHint)}</span>
+        </div>
+      </div>
+
+      ${humanBotHtml}
+
+      <div class="sub-box">
+        <span class="diag-title">Матрица флагов риска (10 факторов)</span>
+        <div class="apps-list" style="margin-top:8px;">${flagsHtml}</div>
+      </div>
+
+      ${asnBgpHtml}
+
+      ${whoisHtml}
+
+      <div class="sub-box">
+        <div class="section-head" style="margin-bottom:8px;">
+          <span class="diag-title">🚫 Глобальные угрозы и чёрные списки спама (DNSBL — ${(r.blacklists || []).length} баз)</span>
+          <span class="pill-sm ${(r.blHits || 0) > 0 ? 'pill-running' : 'pill-vpn'}">
+            ${(r.blHits || 0) > 0 ? `🔴 Совпадений: ${r.blHits} из ${(r.blacklists || []).length}` : `✓ Чисто: ${(r.blacklists || []).length} из ${(r.blacklists || []).length}`}
+          </span>
+        </div>
+        <div class="dnsbl-grid">${blHtml || '<span class="muted small">Только для IPv4</span>'}</div>
+      </div>
+
+      <div class="sub-box">
+        <span class="diag-title">🔓 Открытые порты на IP (обнаружено: ${r.openPortCount || 0} из ${(r.openPorts || []).length})</span>
+        ${portsHtml}
+      </div>
+
+      <div class="sub-box">
+        <span class="diag-title">🗺️ Многоисточниковое сравнение геолокации (проверка расхождений баз)</span>
+        <div class="split-table-wrap mt-6">
+          <table class="split-table">
+            <thead>
+              <tr><th>Источник</th><th>Страна</th><th>Регион / CIDR</th><th>Город / Тип</th><th>Координаты</th><th>Часовой пояс</th></tr>
+            </thead>
+            <tbody>${geoRowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+
+      ${mapHtml}
+    `;
+    box.classList.remove('hidden');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t('btnIpDeep');
+  }
+}
+
+function isRuleProtectedForTip(id) {
+  if (!state.scan || !Array.isArray(state.scan.rules)) return false;
+  const r = state.scan.rules.find((x) => x.id === id);
+  if (!r || !isRuleApplicable(r)) return true;
+  return r.status === 'protected';
+}
+
+function buildServiceTip(kind) {
+  if (kind === 'webrtc') {
+    const browsersNeedFix = ['chrome_geo_webrtc', 'edge_geolocation_webrtc', 'brave_geo_webrtc'].some((id) => !isRuleProtectedForTip(id));
+    return browsersNeedFix
+      ? '💡 Как исправить: Включите блокировку WebRTC на вкладке «🌐 Браузеры» или переведите VPN в режим полного перехвата UDP (TUN).'
+      : '💡 Защита WebRTC в GeoGuard уже включена! Если утечка остаётся — перезапустите браузер после включения политики или проверьте маршрутизацию UDP в вашем VPN (включите TUN-режим без обхода UDP).';
+  }
+  if (kind === 'lang') {
+    return '💡 Это настройка самого браузера: откройте настройки браузера → Языки, поставьте первым язык страны вашего VPN (или en-US) и уберите лишние языки.';
+  }
+  if (kind === 'ipv6') {
+    const needTeredo = !isRuleProtectedForTip('teredo_disable');
+    const needIpv6 = !isRuleProtectedForTip('ipv6_full_disable');
+    if (needTeredo && needIpv6) {
+      return '💡 Как исправить: Включите «Отключение туннелирования IPv6 Teredo» или «Полное отключение IPv6» на вкладке «📡 Сеть и утечки».';
+    }
+    if (needIpv6) {
+      return '💡 Teredo в GeoGuard уже отключён. Если IPv6 всё ещё утекает — проблема в маршрутизации вашего VPN по IPv6 (включите IPv6 в VPN или активируйте «Полное отключение IPv6» на вкладке «📡 Сеть и утечки»).';
+    }
+    return '💡 Полное отключение IPv6 в GeoGuard уже включено! Перезагрузите ПК для применения настроек, либо проверьте ваш VPN/роутер.';
+  }
+  if (kind === 'split') {
+    return !isRuleProtectedForTip('browsers_disable_quic')
+      ? '💡 Как исправить: Отключите QUIC / HTTP3 на вкладке «🌐 Браузеры», проверьте правила маршрутизации в VPN и используйте глобальный TUN-режим.'
+      : '💡 Защита QUIC / HTTP3 в GeoGuard уже включена! Разные IP возникают из-за правил сплит-туннелинга в вашем VPN, прокси или роутере — отключите исключения и включите глобальный TUN-режим.';
+  }
+  if (kind === 'dns') {
+    const missing = [];
+    if (!isRuleProtectedForTip('smhnr_dns_leak')) missing.push('«Отключение SMHNR»');
+    if (!isRuleProtectedForTip('windows_doh_enforce')) missing.push('«Шифрованный DoH»');
+    if (missing.length > 0) {
+      return `💡 Как исправить: Включите ${missing.join(' и ')} на вкладке «📡 Сеть и утечки», а в VPN задайте его собственный DNS.`;
+    }
+    return '💡 Все DNS-защиты GeoGuard (SMHNR и DoH) уже включены! Этот DNS-сервер задаётся вашим VPN-провайдером или роутером — настройте DNS внутри самого VPN-клиента.';
+  }
+  if (kind === 'timezone') {
+    return !isRuleProtectedForTip('auto_timezone')
+      ? '💡 Как исправить: Отключите авто-часовой пояс на вкладке «🛡️ Система и приложения» и выставьте часовой пояс под страну вашего VPN.'
+      : '💡 Авто-часовой пояс в GeoGuard уже отключён! Текущий часовой пояс задан вручную в Windows — выберите пояс под страну вашего VPN в «Параметры Windows → Время и язык → Дата и время».';
+  }
+  return '💡 Защиты GeoGuard применены — проверьте настройки маршрутизации и DNS в вашем VPN-клиенте (TUN-режим).';
+}
+
+function refreshServiceTips() {
+  document.querySelectorAll('[data-tip-kind]').forEach((el) => {
+    const kind = el.getAttribute('data-tip-kind');
+    if (kind) el.setAttribute('data-tip', buildServiceTip(kind));
+  });
+}
+
+const COUNTRY_LANGS = {
+  NL: ['nl', 'fy'], US: ['en'], GB: ['en'], CA: ['en', 'fr'], AU: ['en'], NZ: ['en'], IE: ['en', 'ga'],
+  DE: ['de'], AT: ['de'], CH: ['de', 'fr', 'it'], FR: ['fr'], BE: ['nl', 'fr', 'de'],
+  ES: ['es'], IT: ['it'], PT: ['pt'], BR: ['pt'], MX: ['es'], AR: ['es'],
+  PL: ['pl'], CZ: ['cs'], SK: ['sk'], HU: ['hu'], RO: ['ro'], BG: ['bg'], GR: ['el'],
+  SE: ['sv'], NO: ['no', 'nb'], FI: ['fi', 'sv'], DK: ['da'], IS: ['is'],
+  EE: ['et'], LV: ['lv'], LT: ['lt'], UA: ['uk'], MD: ['ro'], RS: ['sr'], HR: ['hr'],
+  TR: ['tr'], IL: ['he', 'ar'], AE: ['ar', 'en'], KZ: ['kk', 'ru'], GE: ['ka'], AM: ['hy'],
+  JP: ['ja'], KR: ['ko'], SG: ['en', 'zh', 'ms'], TW: ['zh'], HK: ['zh', 'en'], CN: ['zh'], IN: ['en', 'hi'],
+  RU: ['ru'], BY: ['be', 'ru']
+};
+
+async function handleServicesCheck() {
+  const btn = document.getElementById('btnRunServicesCheck');
+  const verdictEl = document.getElementById('svcVerdictBox');
+  const rootEl = document.getElementById('servicesResultsRoot');
+  btn.disabled = true;
+  btn.textContent = t('btnRunServicesBusy');
+  state.splitDefs.forEach((d) => state.splitBusy.add(d.id));
+  renderSplitTable();
+  try {
+    // Run Deep IP Inspector first on a quiet network so RPKI/RDAP/DNSBL never contend with 31 service probes
+    await handleIpDeepCheck();
+    const d = state.scan ? state.scan.diagnostics : {};
+    const [res, webrtcRes] = await Promise.all([
+      api('/api/services-check', {
+        method: 'POST',
+        body: JSON.stringify({ geoName: d.geoName || '', timeZoneId: d.timeZoneId || '' })
+      }),
+      collectWebRtcIps()
+    ]);
+
+    // Populate split table results (with browser-side TLS fallback for WAF-strict sites like discord.com)
+    if (Array.isArray(res.splitServices)) {
+      for (const item of res.splitServices) {
+        if (!item.reachable && item.mode === 'trace') {
+          const brRes = await browserFetchTraceFallback(item.host, item.label);
+          state.splitResults[item.id] = brRes ? { ...item, ...brRes } : item;
+        } else {
+          state.splitResults[item.id] = item;
+        }
+      }
+    }
+    state.splitBusy.clear();
+    renderSplitTable();
+
+    const ip = res.ipInfo || {};
+    const conflicts = res.conflicts || [];
+    const purity = res.purity || { level: 'unknown', label: '—', tags: [] };
+    const dnsList = Array.isArray(res.liveDnsList) ? res.liveDnsList : (res.liveDns ? [res.liveDns] : []);
+    const cfNodes = Array.isArray(res.cloudflareNodes) ? res.cloudflareNodes : [];
+    const purityColor = purity.level === 'clean' ? '#34d399' : (purity.level === 'high_risk' ? '#f87171' : '#facc15');
+
+    // Evaluate WebRTC UDP vs primary exit IP
+    const mainIp = res.ipv4Only || ip.ip || '';
+    const leakedUdpIps = (webrtcRes.publicIps || []).filter((u) => mainIp && u !== mainIp);
+    if (leakedUdpIps.length > 0) {
+      const webrtcAlreadyOn = !['chrome_geo_webrtc', 'edge_geolocation_webrtc', 'brave_geo_webrtc'].some((id) => !isRuleProtectedForTip(id));
+      conflicts.push({
+        severity: 'critical',
+        title: 'Утечка реального IP через WebRTC UDP!',
+        detail: webrtcAlreadyOn
+          ? `Ваш основной выходной IP: ${mainIp}, но WebRTC STUN (UDP) раскрыл другой публичный IP: ${leakedUdpIps.join(', ')}. Политики WebRTC уже включены — проверьте маршрутизацию UDP в VPN (TUN) или перезапустите браузер.`
+          : `Ваш основной выходной IP: ${mainIp}, но WebRTC STUN (UDP) раскрыл другой публичный IP: ${leakedUdpIps.join(', ')}. Включите защиту WebRTC на вкладке «🌐 Браузеры».`
+      });
+    }
+
+    let webrtcHtml = '';
+    if (webrtcRes.blocked || (webrtcRes.publicIps.length === 0 && webrtcRes.localIps.length === 0)) {
+      webrtcHtml = `
+        <strong class="ok-text">🟢 Утечка не обнаружена</strong>
+        <span class="diag-hint">WebRTC заблокирован или не отдаёт IP через UDP</span>
+      `;
+    } else if (leakedUdpIps.length > 0) {
+      webrtcHtml = `
+        <strong class="warn-text">🔴 Утечка UDP: <span class="ip-mono">${escapeHtml(leakedUdpIps.join(', '))}</span></strong>
+        <span class="diag-hint">Отличается от основного IP (${escapeHtml(mainIp)})!</span>
+      `;
+    } else if (webrtcRes.publicIps.length > 0) {
+      webrtcHtml = `
+        <strong class="ok-text">🟢 Утечки нет • ${flagHtml(ip.countryCode)}<span class="ip-mono">${escapeHtml(webrtcRes.publicIps.join(', '))}</span></strong>
+        <span class="diag-hint">UDP-выход совпадает с основным IP (${escapeHtml(ip.country || '—')})</span>
+      `;
+    } else {
+      webrtcHtml = `
+        <strong style="color:#facc15">🟡 Только локальный: <span class="ip-mono">${escapeHtml(webrtcRes.localIps.join(', '))}</span></strong>
+        <span class="diag-hint">Публичный IP через UDP не раскрыт</span>
+      `;
+    }
+
+    // Evaluate Browser Languages vs Exit IP Country
+    const ipCC = (ip.countryCode || '').toUpperCase();
+    const expectedLangs = COUNTRY_LANGS[ipCC];
+    const localLangs = Array.from(navigator.languages || [navigator.language || '']).filter(Boolean);
+    if (expectedLangs && localLangs.length > 0) {
+      const baseLangs = localLangs.map((l) => l.toLowerCase().split('-')[0]);
+      const primaryMatches = expectedLangs.includes(baseLangs[0]);
+      const anyMatches = expectedLangs.some((el) => baseLangs.includes(el));
+      if (!primaryMatches || !anyMatches) {
+        conflicts.push({
+          severity: 'high',
+          title: `Несоответствие языков браузера стране выхода (${ipCC})`,
+          detail: `Локальные языки браузера: ${localLangs.join(', ')}. В стране вашего выходного IP (${ip.country || ipCC}) обычно используются: ${expectedLangs.join(' / ')}. Сайты и ИИ-сервисы (Claude / ChatGPT) сверяют navigator.languages и Accept-Language со страной IP.`
+        });
+      }
+    }
+
+    const detectConflictKind = (c) => {
+      const txt = `${c.title || ''} ${c.detail || ''}`.toLowerCase();
+      if (txt.includes('webrtc')) return 'webrtc';
+      if (txt.includes('язык') || txt.includes('language')) return 'lang';
+      if (txt.includes('ipv6')) return 'ipv6';
+      if (txt.includes('сплит') || txt.includes('разных ip')) return 'split';
+      if (txt.includes('dns')) return 'dns';
+      if (txt.includes('часов') || txt.includes('пояс') || txt.includes('регион') || txt.includes('стран')) return 'timezone';
+      return 'general';
+    };
+
+    // 1. Verdict / Conflicts
+    verdictEl.innerHTML = conflicts.length > 0
+      ? conflicts.map((c) => {
+          const kind = detectConflictKind(c);
+          return `<div class="conflict-box mb-10" data-tip-kind="${kind}" data-tip="${escapeHtml(buildServiceTip(kind))}"><strong>⚠️ ${escapeHtml(c.title)}</strong>${escapeHtml(c.detail)}</div>`;
+        }).join('')
+      : `<div class="ok-box">🟢 Отлично! Все 31 сервис видят согласованный IP, утечек DNS / IPv6 / WebRTC UDP и конфликтов часового пояса не обнаружено.</div>`;
+    verdictEl.classList.remove('hidden');
+
+    const svcTabBtn = document.querySelector('.main-tab[data-tab="services"]');
+    if (svcTabBtn) {
+      const hasIssues = conflicts.length > 0;
+      svcTabBtn.classList.toggle('has-vuln', hasIssues);
+      svcTabBtn.classList.toggle('all-safe', !hasIssues);
+    }
+
+    const dnsMismatch = dnsList.some((x) => ip.countryCode && x.countryCode && x.countryCode.toUpperCase() !== ip.countryCode.toUpperCase());
+    const ipv6TipAttr = res.ipv6Exit ? ` data-tip-kind="ipv6" data-tip="${escapeHtml(buildServiceTip('ipv6'))}"` : '';
+    const dnsTipAttr = dnsMismatch ? ` data-tip-kind="dns" data-tip="${escapeHtml(buildServiceTip('dns'))}"` : '';
+    const webrtcTipAttr = leakedUdpIps.length > 0 ? ` data-tip-kind="webrtc" data-tip="${escapeHtml(buildServiceTip('webrtc'))}"` : '';
+
+    // 2. DNS Leak, IPv6 Exit & WebRTC UDP
+    document.getElementById('svcIpGrid').innerHTML = `
+      <div class="diag-item"${ipv6TipAttr}>
+        <span class="diag-title">Внешний IPv4 / IPv6 выход</span>
+        <strong>${flagHtml(ip.countryCode)}<span class="ip-mono">${escapeHtml(mainIp || '—')}</span></strong>
+        <span class="diag-hint">${res.ipv6Exit ? `⚠️ Обнаружен внешний IPv6: ${escapeHtml(res.ipv6Exit)}` : '🟢 Внешний IPv6 не обнаружен (утечки нет)'}</span>
+      </div>
+      <div class="diag-item"${dnsTipAttr}>
+        <span class="diag-title">Внешний DNS-резолвер (DNS Leak ×3)</span>
+        <strong>${dnsList.length > 0 ? dnsList.map((x) => `${flagHtml(x.countryCode)}<span class="ip-mono">${escapeHtml(x.ip)}</span>`).join(', ') : 'Не определён'}</strong>
+        <span class="diag-hint">${escapeHtml(dnsList.length > 0 ? dnsList.map((x) => x.geo).join(' / ') : 'Страна реального DNS-сервера')}</span>
+      </div>
+      <div class="diag-item"${webrtcTipAttr}>
+        <span class="diag-title">WebRTC UDP (STUN: Google / CF / Twilio)</span>
+        ${webrtcHtml}
+      </div>
+    `;
+
+    // 3. Cloudflare Nodes (with Flags!)
+    document.getElementById('svcCfList').innerHTML = cfNodes.map((n) => {
+      const match = n.reachable && ip.ip ? (n.ip === ip.ip ? '✓ IP совпадает' : '⚠️ Split-Tunneling') : 'Недоступен';
+      const cls = !n.reachable ? 'pill-muted' : (n.ip === ip.ip ? 'pill-vpn' : 'pill-warn');
+      return `
+        <div class="mini-row">
+          <div>
+            <div class="mini-row-title">${flagHtml(n.loc)}${escapeHtml(n.label)} <span class="muted small">(${escapeHtml(n.host)})</span></div>
+            <div class="mini-row-sub">${n.reachable ? `IP: ${escapeHtml(n.ip)} • Страна: ${escapeHtml(n.loc || '—')} • Узел: ${escapeHtml(n.colo || '—')} • ${escapeHtml(n.tls || 'TLS')} / ${escapeHtml(n.http || 'HTTP')} • WARP: ${escapeHtml(n.warp || 'off')}` : 'Нет ответа'}</div>
+          </div>
+          <span class="pill-sm ${cls}">${escapeHtml(match)}${n.reachable ? ` (${n.latencyMs} мс)` : ''}</span>
+        </div>
+      `;
+    }).join('');
+
+    rootEl.classList.remove('hidden');
+  } catch (err) {
+    state.splitBusy.clear();
+    renderSplitTable();
+    showToast(`Ошибка проверки сервисов: ${err.message}`, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t('btnRunServices');
+  }
+}
+
+function renderExifResult(res) {
+  const box = document.getElementById('exifResult');
+  if (res.gpsFoundCount === 0) {
+    box.innerHTML = `<div class="ok-box">🟢 Проверено JPEG-файлов: ${res.scannedFiles} (${escapeHtml(res.folder)}). Встроенных GPS-координат не найдено.</div>`;
+  } else {
+    const listHtml = res.files.map((f) => `
+      <div class="mini-row">
+        <div>
+          <div class="mini-row-title">${escapeHtml(f.file)}</div>
+          <div class="mini-row-sub">${escapeHtml(f.path)}</div>
+        </div>
+        <span class="pill-sm pill-running">📍 ${f.lat}, ${f.lon}</span>
+      </div>
+    `).join('');
+    box.innerHTML = `
+      <div class="conflict-box">
+        <strong>⚠️ Найдены фото с точными GPS-координатами (${res.gpsFoundCount} из ${res.scannedFiles} проверенных)!</strong>
+        Не загружайте эти файлы в ИИ-чаты (Claude/ChatGPT) и соцсети без предварительной очистки EXIF-метаданных.
+      </div>
+      <div class="mini-list">${listHtml}</div>
+    `;
+  }
+  box.classList.remove('hidden');
+}
+
+async function handleScanExifFiles(fileList) {
+  const files = Array.from(fileList || []).slice(0, 100);
+  if (files.length === 0) return;
+
+  const btn = document.getElementById('btnScanExif');
+  const browseBtn = document.getElementById('btnBrowseExif');
+  btn.disabled = true;
+  if (browseBtn) browseBtn.disabled = true;
+  btn.textContent = t('btnScanExifBusy');
+
+  try {
+    const payload = await Promise.all(files.map(async (file) => {
+      const buf = await file.slice(0, 65536).arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 8192) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+      }
+      return { name: file.name, base64: btoa(bin) };
+    }));
+
+    const res = await api('/api/scan-exif-files', {
+      method: 'POST',
+      body: JSON.stringify({ files: payload })
+    });
+    renderExifResult(res);
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    if (browseBtn) browseBtn.disabled = false;
+    btn.textContent = t('btnScanExif');
+  }
+}
+
+async function handleScanExif() {
+  const btn = document.getElementById('btnScanExif');
+  const folderPath = document.getElementById('exifFolderInput').value;
+  btn.disabled = true;
+  btn.textContent = t('btnScanExifBusy');
+  try {
+    const res = await api('/api/scan-exif', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath })
+    });
+    renderExifResult(res);
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t('btnScanExif');
+  }
+}
+
+async function handlePreset(preset) {
+  const labelKeys = {
+    minimal: 'presetMinimalLabel',
+    balanced: 'presetBalancedLabel',
+    paranoid: 'presetParanoidLabel'
+  };
+  const presetName = t(labelKeys[preset] || 'presetBalancedLabel');
+  const ok = await showConfirmDialog(
+    t('presetConfirmBody', { name: presetName }),
+    t('presetConfirmTitle'),
+    t('presetConfirmOk')
+  );
+  if (!ok) return;
+
+  setScanBanner(true, t('presetApplyingBanner'));
+  try {
+    const res = await api('/api/preset', { method: 'POST', body: JSON.stringify({ preset }) });
+    state.scan = res.state;
+    const rb = document.getElementById('rebootBanner');
+    if (rb) rb.classList.remove('hidden');
+    renderAll();
+    if (res.errors && res.errors.length > 0) {
+      showToast(`Применено с предупреждениями (${res.errors.length} не удалось: ${res.errors[0].title || res.errors[0].ruleId} — ${res.errors[0].error})`, 'error');
+    } else {
+      showToast('Пресет успешно применён!', 'success');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    setScanBanner(false);
+  }
+}
+
+async function handleRestoreAll() {
+  const ok = await showConfirmDialog(
+    t('restoreConfirmBody'),
+    t('restoreConfirmTitle'),
+    t('restoreConfirmOk')
+  );
+  if (!ok) return;
+  setScanBanner(true, t('presetApplyingBanner'));
+  try {
+    const res = await api('/api/restore-all', { method: 'POST' });
+    state.scan = res.state;
+    const rb = document.getElementById('rebootBanner');
+    if (rb) rb.classList.remove('hidden');
+    renderAll();
+    if (res.errors && res.errors.length > 0) {
+      showToast(`Откат выполнен с предупреждениями (восстановлено: ${res.restoredCount}, ошибок: ${res.errors.length}).`, 'error');
+    } else {
+      showToast(`Откат завершён (обработано правил: ${res.restoredCount}).`, 'success');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    setScanBanner(false);
+  }
+}
+
+async function handleClearCache() {
+  const btn = document.getElementById('btnClearCache');
+  const cacheEl = document.getElementById('diagCache');
+  const prevCacheText = cacheEl ? cacheEl.textContent : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add('is-loading');
+    btn.textContent = t('clearingCacheBtn');
+  }
+  if (cacheEl) cacheEl.textContent = t('clearingCacheText');
+  setScanBanner(true, '');
+  try {
+    state.scan = await api('/api/clear-cache', { method: 'POST' });
+    renderAll();
+    showToast('Кэш геолокации LfSvc\\Cache очищен!', 'success');
+  } catch (err) {
+    if (cacheEl) cacheEl.textContent = prevCacheText;
+    showToast(err.message, 'error');
+  } finally {
+    setScanBanner(false);
+    if (btn) {
+      btn.disabled = false;
+      btn.classList.remove('is-loading');
+      btn.textContent = t('btnClearCache');
+    }
+  }
+}
+
+async function handleExport() {
+  if (!state.scan) return;
+  const applicable = state.scan.rules.filter(isRuleApplicable);
+  const protectedIds = applicable.filter((r) => r.status === 'protected').map((r) => r.id);
+  const ids = protectedIds.length > 0
+    ? protectedIds
+    : applicable.filter((r) => r.preset.includes('balanced')).map((r) => r.id);
+
+  try {
+    const scriptText = await api('/api/export-ps1', { method: 'POST', body: JSON.stringify({ ruleIds: ids }) });
+    const blob = new Blob([scriptText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'GeoGuard-Anti-AI.ps1';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Экспортирован PowerShell-скрипт (${ids.length} правил).`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function handleDownloadDebug() {
+  try {
+    const report = await api('/api/debug-report', {
+      method: 'POST',
+      body: JSON.stringify({
+        clientErrors: state.debugErrors,
+        lang: window.GeoI18n ? window.GeoI18n.getLang() : 'en',
+        activeTab: state.activeTab,
+        viewport: `${window.innerWidth}x${window.innerHeight}`,
+        browsers: (state.browsers || []).map((b) => ({ key: b.key, installed: !!b.installed })),
+        rules: state.scan && Array.isArray(state.scan.rules)
+          ? state.scan.rules.map((r) => ({ id: r.id, applicable: r.applicable !== false, status: r.status }))
+          : []
+      })
+    });
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `geoguard-debug-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('🐞 Debug-отчёт сохранён (личные данные вырезаны).', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function bindEvents() {
+  document.getElementById('langSwitcher').addEventListener('click', (e) => {
+    const btn = e.target.closest('.lang-btn');
+    if (btn && btn.dataset.lang) setLang(btn.dataset.lang);
+  });
+
+  const welcomeModal = document.getElementById('welcomeLangModal');
+  if (welcomeModal) {
+    welcomeModal.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-lang]');
+      if (!btn) return;
+      const lang = btn.getAttribute('data-pick-lang');
+      if (lang) setLang(lang);
+      welcomeModal.classList.add('hidden');
+    });
+  }
+
+  const floatingTip = document.getElementById('floatingTip');
+  if (floatingTip) {
+    let activeTipTarget = null;
+    const positionTipAtMouse = (clientX, clientY) => {
+      floatingTip.classList.remove('hidden');
+      const tipRect = floatingTip.getBoundingClientRect();
+      let left = clientX + 14;
+      if (left + tipRect.width > window.innerWidth - 12) {
+        left = clientX - tipRect.width - 14;
+      }
+      left = Math.max(12, Math.min(left, window.innerWidth - tipRect.width - 12));
+
+      let top = clientY + 18;
+      if (top + tipRect.height > window.innerHeight - 12) {
+        top = clientY - tipRect.height - 14;
+      }
+      top = Math.max(12, top);
+      floatingTip.style.left = `${left}px`;
+      floatingTip.style.top = `${top}px`;
+    };
+    document.addEventListener('mouseover', (e) => {
+      const target = e.target.closest('[data-tip]');
+      if (!target) return;
+      if (activeTipTarget !== target) {
+        activeTipTarget = target;
+        floatingTip.textContent = target.getAttribute('data-tip') || '';
+      }
+      positionTipAtMouse(e.clientX, e.clientY);
+    });
+    document.addEventListener('mousemove', (e) => {
+      if (!activeTipTarget) return;
+      positionTipAtMouse(e.clientX, e.clientY);
+    });
+    document.addEventListener('mouseout', (e) => {
+      if (!activeTipTarget) return;
+      const toEl = e.relatedTarget;
+      if (toEl && activeTipTarget.contains(toEl)) return;
+      activeTipTarget = null;
+      floatingTip.classList.add('hidden');
+    });
+    document.addEventListener('scroll', () => {
+      if (activeTipTarget) {
+        activeTipTarget = null;
+        floatingTip.classList.add('hidden');
+      }
+    }, true);
+  }
+  const envGrid = document.getElementById('envFpGrid');
+  if (envGrid) {
+    envGrid.addEventListener('click', async (e) => {
+      const card = e.target.closest('.diag-item[data-copy]');
+      if (!card) return;
+      const val = card.getAttribute('data-copy');
+      if (!val) return;
+      try {
+        await navigator.clipboard.writeText(val);
+        showToast(`📋 Скопировано: ${val}`, 'success');
+      } catch (_) {
+        showToast(val, 'info');
+      }
+    });
+  }
+  document.getElementById('btnRescan').addEventListener('click', () => runFullScan(false));
+  document.getElementById('btnScanEverything').addEventListener('click', runScanEverything);
+  document.getElementById('btnRestore').addEventListener('click', handleRestoreAll);
+  document.getElementById('btnExport').addEventListener('click', handleExport);
+  document.getElementById('btnClearCache').addEventListener('click', handleClearCache);
+  document.getElementById('btnIpDeepCheck').addEventListener('click', handleIpDeepCheck);
+  document.getElementById('ipDeepInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') handleIpDeepCheck();
+  });
+  document.getElementById('btnRunServicesCheck').addEventListener('click', handleServicesCheck);
+  document.getElementById('splitTableBody').addEventListener('dblclick', (e) => {
+    const row = e.target.closest('.split-row');
+    if (row && row.dataset.svcId) handleSingleServiceCheck(row.dataset.svcId);
+  });
+  document.getElementById('splitTableBody').addEventListener('click', (e) => {
+    const btn = e.target.closest('.btn-recheck');
+    if (btn && btn.dataset.svcId) handleSingleServiceCheck(btn.dataset.svcId);
+  });
+  document.getElementById('serviceSubTabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('.tab-btn');
+    if (!btn) return;
+    document.querySelectorAll('#serviceSubTabs .tab-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const target = btn.dataset.svctab;
+    document.querySelectorAll('.svc-section').forEach((sec) => {
+      sec.classList.toggle('hidden', target !== 'all' && sec.dataset.svcsection !== target);
+    });
+  });
+  document.getElementById('btnScanExif').addEventListener('click', handleScanExif);
+  document.getElementById('btnBrowseExif').addEventListener('click', () => {
+    const fileInput = document.getElementById('exifFileInput');
+    fileInput.value = '';
+    fileInput.click();
+  });
+  document.getElementById('exifFileInput').addEventListener('change', (e) => {
+    if (e.target.files && e.target.files.length > 0) {
+      handleScanExifFiles(e.target.files);
+    }
+  });
+  document.getElementById('btnWebRtcTest').addEventListener('click', runWebRtcTest);
+
+  const aboutModal = document.getElementById('aboutModal');
+  document.getElementById('btnAbout').addEventListener('click', () => aboutModal.classList.remove('hidden'));
+  document.getElementById('btnCloseAbout').addEventListener('click', () => aboutModal.classList.add('hidden'));
+  document.getElementById('btnDownloadDebug').addEventListener('click', handleDownloadDebug);
+  aboutModal.addEventListener('click', (e) => {
+    if (e.target === aboutModal) aboutModal.classList.add('hidden');
+  });
+
+  document.getElementById('mainNav').addEventListener('click', (e) => {
+    const btn = e.target.closest('.main-tab');
+    if (!btn) return;
+    switchMainTab(btn.dataset.tab);
+  });
+
+  document.getElementById('systemSubTabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('.tab-btn');
+    if (!btn) return;
+    state.activeSystemSubCat = btn.dataset.subcat;
+    renderSystemSubTabs();
+    renderRuleLists();
+  });
+
+  const syncFilterUi = () => {
+    document.querySelectorAll('#statusFilters .pill').forEach((p) => {
+      p.classList.toggle('active', p.dataset.filter === state.activeFilter);
+    });
+    document.querySelectorAll('[data-quickfilter]').forEach((c) => {
+      c.classList.toggle('active', state.activeFilter !== 'all' && c.dataset.quickfilter === state.activeFilter);
+    });
+  };
+
+  document.getElementById('statusFilters').addEventListener('click', (e) => {
+    const pill = e.target.closest('.pill');
+    if (!pill) return;
+    const next = pill.dataset.filter;
+    state.activeFilter = (next !== 'all' && state.activeFilter === next) ? 'all' : next;
+    syncFilterUi();
+    renderRuleLists();
+  });
+
+  document.getElementById('searchInput').addEventListener('input', (e) => {
+    state.searchQuery = e.target.value;
+    renderRuleLists();
+  });
+
+  // Delegate toggle switches and selection checkboxes across all 3 rule containers
+  ['systemRulesContainer', 'browserRulesContainer', 'networkRulesContainer'].forEach((id) => {
+    document.getElementById(id).addEventListener('change', (e) => {
+      const toggle = e.target.closest('.rule-toggle');
+      if (toggle) {
+        handleToggle(toggle.dataset.id, toggle.checked);
+        return;
+      }
+      const sel = e.target.closest('.rule-select');
+      if (sel) {
+        const rid = sel.dataset.id;
+        if (sel.checked) state.selectedRules.add(rid);
+        else state.selectedRules.delete(rid);
+        const card = sel.closest('.rule-card');
+        if (card) card.classList.toggle('selected', sel.checked);
+        renderBatchBar();
+      }
+    });
+  });
+
+  document.getElementById('btnBatchApply').addEventListener('click', () => handleBatchApply(true));
+  document.getElementById('btnBatchRollback').addEventListener('click', () => handleBatchApply(false));
+  document.getElementById('btnBatchClear').addEventListener('click', () => {
+    state.selectedRules.clear();
+    renderRuleLists();
+  });
+  document.getElementById('btnBatchSelectVisible').addEventListener('click', () => {
+    getVisibleRuleIds().forEach((id) => state.selectedRules.add(id));
+    renderRuleLists();
+  });
+
+  document.querySelectorAll('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => handlePreset(btn.dataset.preset));
+  });
+
+  document.querySelectorAll('[data-quickfilter]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const next = card.dataset.quickfilter;
+      state.activeFilter = state.activeFilter === next ? 'all' : next;
+      if (state.activeTab === 'services') {
+        switchMainTab('system');
+      }
+      if (state.activeTab === 'system') {
+        state.activeSystemSubCat = 'all';
+        renderSystemSubTabs();
+      }
+      syncFilterUi();
+      renderRuleLists();
+    });
+  });
+}
+
+init();

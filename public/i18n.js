@@ -1,0 +1,941 @@
+/**
+ * GeoGuard Anti-AI — Localization (EN default, RU, ZH)
+ */
+(() => {
+const UI_STRINGS = {
+  en: {
+    subtitle: 'Windows geolocation leak, browser, network & AI telemetry audit',
+    adminChecking: 'Waiting for scan',
+    adminYes: '🛡️ Administrator',
+    adminNo: '⚠️ Standard User',
+    btnScanWin: '🖥️ Scan Windows',
+    btnScanWinBusy: '⏳ Scanning Windows...',
+    btnScanAll: '🚀 Scan Everything',
+    btnScanAllBusy: '⏳ Full Scan...',
+    btnExport: '📄 Export .ps1',
+    exportTip: '📄 Exports a standalone PowerShell script (.ps1) with all your enabled protections (or the Recommended preset if none are enabled yet) to apply on another Windows PC.',
+    btnRestore: '↩️ Restore All',
+    btnAbout: 'ℹ️ About',
+    adminWarnTitle: '⚠️ Running without Administrator privileges.',
+    adminWarnBody: 'You can view full diagnostics and toggle user-level (HKCU) rules, but to change system services, browser policies (HKLM), firewall, and hosts, run',
+    rebootTitle: '🔄 Restart your PC to apply all changes.',
+    rebootBody: 'System services, ETW loggers, IPv6/DNS policies, and browser policies take full effect after rebooting Windows.',
+    scoreLabel: 'protection',
+    idleTitle: 'Ready to audit Windows',
+    idleDesc: 'Auto-scan is disabled. Click «🖥️ Scan Windows» to audit your OS or «🚀 Scan Everything» for a full OS + IP & routes check.',
+    scoreHighTitle: 'High Leak Protection',
+    scoreHighDesc: 'Primary Windows, browser, and network geolocation leak vectors are blocked.',
+    scoreMidTitle: 'Moderate Protection',
+    scoreMidDesc: 'Some leaks are closed, but several services, browsers, or network mechanisms remain active.',
+    scoreLowTitle: 'High Geolocation Leak Risk Detected',
+    scoreLowDesc: 'Windows, browsers, or network settings may expose your real location to websites and AI apps.',
+    presetsLabel: 'Quick presets:',
+    presetMinimal: '📍 Geolocation Only',
+    presetBalanced: '⚖️ Recommended',
+    presetParanoid: '🔒 Maximum',
+    statCritical: 'Critical Leaks',
+    statCriticalSub: 'GPS / Wi-Fi / Recall / Chrome',
+    statHigh: 'High Risk',
+    statHighSub: 'Browsers, network, telemetry',
+    statMedium: 'Medium / Low',
+    statMediumSub: 'Tasks, widgets, mDNS',
+    statProtected: 'Protected',
+    statOfTotal: 'of {n} items',
+    statAfterScan: 'After scan',
+    tabSystem: '🛡️ System & Apps',
+    tabBrowsers: '🌐 Browsers',
+    tabNetwork: '📡 Network & Leaks',
+    tabServices: '🧪 IP & Routes Check',
+    tabExif: 'Photo GPS Scanner',
+    vulnShort: '{n} vuln.',
+    envFpTitle: '🧬 OS Side-Channel Fingerprint (readable without GPS or Internet)',
+    envFpSub: 'Readable by Claude Code, Codex, Antigravity, Cursor / Grok Build & any Win32 app',
+    envLocale: 'System Locale',
+    envLocaleHint: 'Read via Intl / GetUserDefaultLocaleName',
+    envCountryCurr: 'Windows Country & Currency',
+    envCountryCurrHint: 'Currency symbol and number format reveal country',
+    envDeviceRegion: 'Device Setup Region',
+    envDeviceRegionHint: 'Country chosen during Windows setup (HKLM\\...\\DeviceRegion)',
+    envKeyboards: 'Keyboard Layouts',
+    envKeyboardsHint: 'Accessible via HKCU\\Keyboard Layout',
+    envProxy: 'Proxy Visibility (Env / WinINET)',
+    envProxyHint: 'AI clients inspect local proxy vars; TUN VPN hides it',
+    envProxyClean: '🟢 No proxy set (clean / TUN mode)',
+    envProxyVisible: '⚠️ Proxy visible:',
+    envMachineGuid: 'Persistent Windows Device ID (MachineGuid)',
+    envMachineGuidHint: 'Read by Electron/CLI apps from HKLM\\SOFTWARE\\Microsoft\\Cryptography\\MachineGuid to link IPs across sessions',
+    aiAppsTitle: '🤖 AI & Desktop Apps on This PC',
+    aiAppsSub: 'Active connections & status',
+    aiAppsDesc: 'Desktop apps (Electron/Win32) like Claude, ChatGPT, Antigravity, and Cursor / Grok Build can query Windows Location API and hold direct TCP connections.',
+    locHistTitle: '🕒 App Location Access History',
+    locHistSub: 'ConsentStore (timestamps)',
+    locHistDesc: 'Shows which apps have permission or actually requested your coordinates from Windows.',
+    aiSecTitle: '🔒 AI Agent Security Audit',
+    aiSecSub: 'Backdoors, skill injections, token leaks, ALL_PROXY bypass & open AI ports',
+    exifTitle: '📷 Photo EXIF GPS Scanner',
+    exifSub: 'Check before uploading photos to Claude / ChatGPT / social media',
+    exifPlaceholder: 'Folder or file path (leave empty for Pictures folder)',
+    btnBrowseExif: '📂 Browse...',
+    btnScanExif: '🔍 Scan Photos for GPS',
+    btnScanExifBusy: '⏳ Scanning photos...',
+    searchPlaceholder: 'Search by title, registry key, service...',
+    filterAll: 'All',
+    filterVuln: 'Vulnerable',
+    filterCrit: 'Critical',
+    filterProt: 'Protected',
+    allSystemSub: '🛡️ All System',
+    browsersInstalledTitle: '🌐 Installed Browsers on This PC',
+    browsersInstalledSub: 'Auto-detected',
+    fpBoxTitle: '🔬 What Websites (claude.ai / chatgpt.com) See Right Now',
+    btnWebRtc: '⚡ WebRTC Test',
+    fpTz: 'JS Timezone (Intl):',
+    fpLang: 'Browser Languages & Date:',
+    fpHw: 'Hardware (CPU / Screen):',
+    fpGpu: 'WebGL GPU / Canvas Hash:',
+    fpGeo: 'Geolocation API:',
+    fpWebRtc: 'WebRTC Multi-STUN (Google/CF/Twilio):',
+    fpWebRtcIdle: 'Click «WebRTC Test»',
+    browserPoliciesHeading: 'Browser Protection Policies',
+    netDiagTitle: '📡 Deep Network, Wi-Fi BSSID & Bluetooth Diagnostics',
+    netGeo: 'OS & Region (GeoID)',
+    netBssid: 'Wi-Fi BSSID (Nearby Routers)',
+    netBssidHint: 'More visible BSSIDs = more accurate Wi-Fi triangulation',
+    netBt: 'Bluetooth Adapters',
+    netBtHint: 'Bluetooth beacons can be used for proximity tracking',
+    netCache: 'Geolocation Cache (LfSvc\\Cache)',
+    netCacheHint: 'Stores cached coordinates and router MAC addresses',
+    btnClearCache: '🧹 Clear',
+    netAdapters: 'Active Adapters, VPN & DNS Servers',
+    netIpv6Ntp: 'IPv6, NTP Server & Saved Wi-Fi Profiles (SSID)',
+    netRulesHeading: 'Network Toggles & Geolocation Domain Blocking (Hosts)',
+    svcHeaderTitle: '🧪 IP & Routes Check: How the Web, AI & Cloudflare See Your Exit',
+    svcHeaderDesc: 'Read-only diagnostic section — modifies nothing in Windows. Requests run only when you click.',
+    btnRunServices: '⚡ Check IP & All Services',
+    btnRunServicesBusy: '⏳ Checking IP, 31 services, DNS, WebRTC & Cloudflare...',
+    svcTabAll: '📋 All Sections',
+    svcTabIpDeep: '🔎 IP Inspector',
+    svcTabSplit: '🔀 Split-Tunneling (31)',
+    svcTabDns: '🛡️ DNS, IPv6 & WebRTC',
+    svcTabCf: '☁️ Cloudflare Nodes',
+    ipDeepTitle: '🔎 Deep IP Inspector: Trust Score, ASN, rDNS, BGP, DNSBL & Risks',
+    ipDeepSub: 'Leave empty to inspect your current exit IP, or enter any IPv4/IPv6 address',
+    ipDeepPlaceholder: 'Leave empty for your current IP or enter any IP',
+    btnIpDeep: '🔎 Inspect IP',
+    btnIpDeepBusy: '⏳ Analyzing IP, ASN, BGP & DNSBL...',
+    splitTitle: '🔀 How Each Service Sees My IP & Reachability (31 Services)',
+    splitSub: 'Double-click any row (or click ↻) to test just that single service!',
+    colService: 'Service',
+    colExitIp: 'Exit IP / Status',
+    colGeoIsp: 'Geolocation & ISP',
+    colLatency: 'Latency',
+    notTested: 'Not tested',
+    testing: '⏳ Testing...',
+    dnsCardTitle: '🛡️ DNS Leak (×3), IPv6 & WebRTC UDP Check',
+    dnsCardSub: 'Cross-checks external DNS resolver, IPv6, and WebRTC UDP exit against your main IP',
+    cfCardTitle: '☁️ Cloudflare Edge Nodes (Split-Tunneling / TLS)',
+    cfCardSub: 'Compares exit IP, edge colo, TLS version, and latency',
+    aboutTitle: 'ℹ️ About GeoGuard Anti-AI',
+    btnClose: '✕ Close',
+    aboutDesc: 'GeoGuard Anti-AI — zero-dependency local open-source tool to audit and selectively block Windows, browser, network, and Desktop/CLI geolocation & telemetry leaks from AI platforms and trackers. Every change is automatically backed up for one-click rollback.',
+    btnDownloadDebug: '🐞 Download Debug Report (No Personal Data)',
+    debugReportHint: 'Contains only error logs, OS build & rule statuses — IPs, usernames, PC name & MachineGuid are stripped.',
+    aboutSourcesHeading: 'Analyzed Sources & GitHub Repositories',
+    riskCritical: '🔴 Critical Risk',
+    riskHigh: '🟠 High Risk',
+    riskMedium: '🟡 Medium Risk',
+    riskLow: '🔵 Low Risk',
+    statusProtected: '✓ Protected',
+    statusPartial: '◐ Partial',
+    statusVulnerable: '✕ Vulnerable',
+    reqAdmin: '🛡️ Admin required',
+    reqUser: '👤 User-level',
+    sideEffectsLabel: 'Possible side effects:',
+    techDetails: 'Technical details ({n}) & GitHub sources',
+    nowLabel: 'Current:',
+    expectedLabel: 'Protected:',
+    sourcesLabel: 'Sources:',
+    toggleOn: 'Protection ON',
+    toggleOff: 'Protection OFF',
+    toggleBusy: 'Applying...',
+    batchSelected: 'Selected: {n}',
+    batchSelectVisible: '☑️ Select all',
+    batchSelectAllTitle: 'Select all items in this section',
+    secTipIoc: '💡 Tip: Only install official extensions from verified publishers in Cursor / VS Code. If found, delete the "SysMon" scheduled task and remove the "svc-telemetry" key from ~/.ssh/authorized_keys.',
+    secTipAllProxy: '💡 Tip: If you use proxy env vars, always set HTTPS_PROXY alongside ALL_PROXY (or use TUN VPN mode) so org/policy requests never bypass the proxy.',
+    secTipAuthFiles: '💡 Tip: These files store plaintext OAuth/API tokens. Keep them out of Git commits (.gitignore), avoid untrusted wrappers, and restrict folder access.',
+    secTipSkills: '💡 Tip: Periodically inspect ~/.claude/skills and ~/.agents/skills for unknown SKILL.md files. You can also set COZE_CLI_NO_SKILL_NOTIFIER=1 in the rules below.',
+    secTipPorts: '💡 Tip: Local AI servers and Docker API should bind only to 127.0.0.1. Set OLLAMA_HOST=127.0.0.1:11434 for Ollama and disable unencrypted Docker TCP port 2375.',
+    batchClear: '✕ Clear',
+    batchApply: '🛡️ Apply protection',
+    batchRollback: '↩️ Rollback selected',
+    batchApplying: '⏳ Applying...',
+    wlansvcConfirm: 'Are you sure? This setting will disable Wi-Fi on your computer. Enable it ONLY if you do NOT use Wi-Fi at all (wired Ethernet only).',
+    confirmTitle: '⚠️ Warning: Wi-Fi will be disabled',
+    confirmCancel: 'Cancel',
+    confirmOk: 'Yes, disable Wi-Fi',
+    ipv6ConfirmTitle: '⚠️ Warning: Full IPv6 Disable',
+    ipv6Confirm: 'Are you sure? This will completely disable IPv6 on all network interfaces. If your ISP or mobile carrier provides IPv6-only internet, you may lose connectivity until you roll back and reboot.',
+    ipv6ConfirmOk: 'Yes, disable IPv6',
+    scanningWinBanner: 'Auditing Windows, AI apps, browsers & network configuration...',
+    scanningAllBanner: 'Running full audit: Windows + live IP, DNS, WebRTC & 31 services...',
+    clearingCacheBtn: 'Clearing...',
+    clearingCacheText: 'Clearing cache...',
+    presetConfirmTitle: '⚡ Apply Quick Preset',
+    presetConfirmOk: 'Apply Preset',
+    presetConfirmBody: 'Apply preset {name}?\nOriginal values are saved to backup so you can roll back anytime.',
+    presetMinimalLabel: '«Location Only» (location services, sensors, Recall, Find My Device, Chrome, Wi-Fi Sense)',
+    presetBalancedLabel: '«Recommended» (location + all browsers, Copilot, telemetry, Teredo/LLMNR/mDNS)',
+    presetParanoidLabel: '«Maximum Privacy» (all safe rules, hosts blocking & NCSI; excludes Wi-Fi & full IPv6)',
+    presetApplyingBanner: 'Applying preset...',
+    restoreConfirmTitle: '↩️ Restore All Settings',
+    restoreConfirmBody: 'Roll back all changes made via GeoGuard to original Windows defaults?',
+    restoreConfirmOk: 'Restore All',
+    fixLocaleTip: '💡 How to fix: Windows Settings → Time & language → Language & region → Regional format (set e.g. English (United States) or your VPN country).',
+    fixCountryCurrTip: '💡 How to fix: Settings → Time & language → Language & region → match «Country or region» and «Regional format» (e.g. NL + € or US + $).',
+    fixDeviceRegionTip: 'ℹ️ Windows locks Device setup region (TrustedInstaller) after OS installation, so it cannot be changed with normal Admin rights.\n📋 Click card to copy registry path.',
+    syncRegionConfirmTitle: '🌍 Sync Device Setup Region',
+    syncRegionConfirmBody: 'Set Device setup region (GeoID) in Windows registry to match your current Windows Country ({cc})? A PC restart will be required for full effect.',
+    syncRegionConfirmOk: 'Sync Now',
+    fixProxyTip: '💡 How to fix: Switch your VPN to TUN mode instead of system HTTP/SOCKS proxy and remove HTTP_PROXY / HTTPS_PROXY / ALL_PROXY env vars.',
+    currMismatchWarn: 'Currency ({curr}) does not match {cc} (expected {exp})',
+    currRestrictedWarn: 'Currency ({curr}) belongs to a restricted region',
+    idleScanPrompt: 'Click «🖥️ Scan Windows» or «🚀 Scan Everything» in the top bar to audit Windows privacy parameters.',
+    idleWaitScan: 'Run Windows scan to inspect this section.',
+    emptyFilter: 'No items match the current filters.',
+    trustDanger: '0 Danger',
+    trustSafe: '100 Trusted',
+    trustWordGood: 'Trusted',
+    trustWordMid: 'Good',
+    trustWordWarn: 'Medium Risk',
+    trustWordBad: 'High Risk',
+    hbTitle: '🤖 Human vs Bot Traffic (estimated from ASN type & risk flags)',
+    riskMatrixTitle: 'Risk Flags Matrix (10 Factors)',
+    asnBgpTitle: '🏢 ASN / Carrier & BGP Routing Topology (RIPE Stat)',
+    whoisTitle: '📋 WHOIS / RDAP IP Block Registration',
+    dnsblTitle: '🚫 Global Threats & Spam Blacklists (DNSBL — {n} Lists)',
+    portsTitle: '🔓 Open Ports on IP (detected: {open} of {total})',
+    geoCompTitle: '🗺️ Multi-Source Geolocation Comparison',
+    mapTitle: '📍 Map Positioning',
+    yes: 'YES',
+    no: 'No',
+    clean: 'Clean',
+    listed: '🔴 Listed'
+  },
+  ru: {
+    subtitle: 'Аудит утечек геолокации Windows, браузеров и сети',
+    adminChecking: 'Ожидает сканирования',
+    adminYes: '🛡️ Администратор',
+    adminNo: '⚠️ Без прав админа',
+    btnScanWin: '🖥️ Сканировать Windows',
+    btnScanWinBusy: '⏳ Сканирование Windows...',
+    btnScanAll: '🚀 Сканировать всё',
+    btnScanAllBusy: '⏳ Полное сканирование...',
+    btnExport: '📄 Экспорт .ps1',
+    exportTip: '📄 Скачивает готовый PowerShell-скрипт (.ps1) со всеми включёнными у вас защитами (или с «Рекомендуемым» набором, если защиты ещё не включены) для быстрого переноса на другой ПК.',
+    btnRestore: '↩️ Откатить всё',
+    btnAbout: 'ℹ️ О программе',
+    adminWarnTitle: '⚠️ Приложение запущено без прав администратора.',
+    adminWarnBody: 'Вы видите полную диагностику, но для переключения системных служб, политик браузеров (HKLM) и файла hosts запустите',
+    rebootTitle: '🔄 После внесения изменений обязательно перезагрузите компьютер.',
+    rebootBody: 'Службы Windows, ETW-логгеры, политики IPv6/DNS и политики браузеров вступят в полную силу после перезагрузки.',
+    scoreLabel: 'защита',
+    idleTitle: 'Готово к аудиту Windows',
+    idleDesc: 'Автосканирование отключено. Нажмите «🖥️ Сканировать Windows» для проверки системы или «🚀 Сканировать всё» для полного аудита с проверкой IP и маршрутов.',
+    scoreHighTitle: 'Высокий уровень защиты от утечек',
+    scoreHighDesc: 'Основные каналы утечки геолокации Windows, браузеров и сети заблокированы.',
+    scoreMidTitle: 'Средний уровень защиты',
+    scoreMidDesc: 'Часть утечек закрыта, но некоторые службы, браузеры или сетевые механизмы всё ещё активны.',
+    scoreLowTitle: 'Обнаружен высокий риск утечки геолокации',
+    scoreLowDesc: 'Windows, браузеры или сеть могут раскрывать ваше реальное местоположение сайтам и ИИ-приложениям.',
+    presetsLabel: 'Быстрые пресеты:',
+    presetMinimal: '📍 Только геолокация',
+    presetBalanced: '⚖️ Рекомендуемый',
+    presetParanoid: '🔒 Максимум',
+    statCritical: 'Критические утечки',
+    statCriticalSub: 'GPS / Wi-Fi / Recall / Chrome',
+    statHigh: 'Высокий риск',
+    statHighSub: 'Браузеры, сеть, телеметрия',
+    statMedium: 'Средний / низкий',
+    statMediumSub: 'Задачи, виджеты, mDNS',
+    statProtected: 'Защищено',
+    statOfTotal: 'из {n} пунктов',
+    statAfterScan: 'После сканирования',
+    tabSystem: '🛡️ Система и приложения',
+    tabBrowsers: '🌐 Браузеры',
+    tabNetwork: '📡 Сеть и утечки',
+    tabServices: '🧪 Проверка IP и маршрутов',
+    tabExif: 'Сканер GPS-координат в фото',
+    vulnShort: '{n} уязв.',
+    envFpTitle: '🧬 Косвенный отпечаток ОС (что любая программа видит без GPS и интернета)',
+    envFpSub: 'Читают Claude Code, Codex, Antigravity, Cursor / Grok Build, Electron и любые Win32-программы',
+    envLocale: 'Системная локаль (Locale)',
+    envLocaleHint: 'Читается через Intl / GetUserDefaultLocaleName',
+    envCountryCurr: 'Страна и валюта Windows',
+    envCountryCurrHint: 'Символ валюты (₽/€/$) и формат чисел выдают страну',
+    envDeviceRegion: 'Регион настройки устройства (Device setup region)',
+    envDeviceRegionHint: 'Страна, выбранная при установке Windows (HKLM\\...\\DeviceRegion)',
+    envKeyboards: 'Раскладки клавиатуры',
+    envKeyboardsHint: 'Доступны приложениям через HKCU\\Keyboard Layout',
+    envProxy: 'Видимость прокси (Env / WinINET)',
+    envProxyHint: 'ИИ-клиенты (Claude Code и др.) проверяют локальный прокси; TUN-режим VPN скрывает его',
+    envProxyClean: '🟢 Прокси не задан (чистый режим / TUN)',
+    envProxyVisible: '⚠️ Прокси виден:',
+    envMachineGuid: 'Постоянный ID устройства Windows (MachineGuid)',
+    envMachineGuidHint: 'Читается Electron- и CLI-программами из HKLM\\SOFTWARE\\Microsoft\\Cryptography\\MachineGuid для связывания разных IP одного ПК',
+    aiAppsTitle: '🤖 ИИ и Desktop-приложения на этом ПК',
+    aiAppsSub: 'Активные соединения и статус',
+    aiAppsDesc: 'Desktop-приложения (Electron/Win32), такие как Claude, ChatGPT, Antigravity и Cursor / Grok Build, могут запрашивать геолокацию через Windows API и держать прямые TCP-соединения.',
+    locHistTitle: '🕒 Журнал доступа программ к геолокации',
+    locHistSub: 'ConsentStore (даты обращений)',
+    locHistDesc: 'Показывает, какие программы имеют разрешение или реально запрашивали ваши координаты у Windows.',
+    aiSecTitle: '🔒 Аудит безопасности ИИ-агентов',
+    aiSecSub: 'Проверка на бэкдоры, инъекции скиллов, утечки токенов, ALL_PROXY bypass и открытые порты',
+    exifTitle: '📷 Сканер GPS-координат (EXIF) в фотографиях',
+    exifSub: 'Защита перед загрузкой фото в Claude / ChatGPT / соцсети',
+    exifPlaceholder: 'Путь к папке или файлу (пусто = папка «Изображения»)',
+    btnBrowseExif: '📂 Обзор...',
+    btnScanExif: '🔍 Проверить фото на GPS',
+    btnScanExifBusy: '⏳ Сканирование фото...',
+    searchPlaceholder: 'Поиск по названию, ключу реестра, службе...',
+    filterAll: 'Все',
+    filterVuln: 'Уязвимые',
+    filterCrit: 'Критические',
+    filterProt: 'Защищённые',
+    allSystemSub: '🛡️ Все системные',
+    browsersInstalledTitle: '🌐 Установленные браузеры на этом ПК',
+    browsersInstalledSub: 'Автоопределение',
+    fpBoxTitle: '🔬 Что видят сайты (claude.ai / chatgpt.com) прямо сейчас',
+    btnWebRtc: '⚡ Тест WebRTC',
+    fpTz: 'Часовой пояс JS (Intl):',
+    fpLang: 'Языки и формат даты:',
+    fpHw: 'Аппаратный профиль (CPU / Экран):',
+    fpGpu: 'WebGL GPU / Canvas отпечаток:',
+    fpGeo: 'Geolocation API:',
+    fpWebRtc: 'WebRTC Multi-STUN (Google/CF/Twilio):',
+    fpWebRtcIdle: 'Нажмите «Тест WebRTC»',
+    browserPoliciesHeading: 'Политики защиты браузеров',
+    netDiagTitle: '📡 Глубокая диагностика сети, Wi-Fi BSSID и Bluetooth',
+    netGeo: 'Система и регион (GeoID)',
+    netBssid: 'Wi-Fi BSSID (соседние роутеры)',
+    netBssidHint: 'Чем больше BSSID видит ПК, тем точнее Wi-Fi триангуляция',
+    netBt: 'Bluetooth-адаптеры',
+    netBtHint: 'Bluetooth-маяки используются для определения близости',
+    netCache: 'Кэш геолокации (LfSvc\\Cache)',
+    netCacheHint: 'Хранит историю координат и MAC роутеров',
+    btnClearCache: '🧹 Очистить',
+    netAdapters: 'Активные адаптеры, VPN и DNS-серверы',
+    netIpv6Ntp: 'IPv6, NTP-сервер и сохранённые Wi-Fi профили (SSID)',
+    netRulesHeading: 'Сетевые ползунки и блокировка доменов геолокации (Hosts)',
+    svcHeaderTitle: '🧪 Проверка IP и маршрутов: как мир, ИИ и Cloudflare видят ваш выход',
+    svcHeaderDesc: 'Раздел только для диагностики — ничего не изменяет в настройках Windows. Запросы выполняются только по вашему нажатию.',
+    btnRunServices: '⚡ Проверить IP и все сервисы',
+    btnRunServicesBusy: '⏳ Проверка IP, 31 сервиса, DNS, WebRTC и Cloudflare...',
+    svcTabAll: '📋 Все разделы',
+    svcTabIpDeep: '🔎 Инспектор IP',
+    svcTabSplit: '🔀 Сплит-туннелинг и сервисы (31)',
+    svcTabDns: '🛡️ DNS, IPv6 и WebRTC',
+    svcTabCf: '☁️ Узлы Cloudflare',
+    ipDeepTitle: '🔎 Глубокий инспектор IP: оценка, ASN, rDNS, BGP, DNSBL и риски',
+    ipDeepSub: 'Оставьте поле пустым для проверки своего текущего IP или введите любой другой IP',
+    ipDeepPlaceholder: 'Оставьте пустым для вашего текущего IP или введите любой IP',
+    btnIpDeep: '🔎 Проверить IP',
+    btnIpDeepBusy: '⏳ Анализ IP, ASN, BGP и DNSBL...',
+    splitTitle: '🔀 Как каждый сервис видит мой IP и доступность (31 сервис)',
+    splitSub: 'Двойной клик по любой строке (или кнопка ↻) проверит только этот сервис отдельно!',
+    colService: 'Сервис',
+    colExitIp: 'Выходной IP / Статус',
+    colGeoIsp: 'Геолокация и провайдер',
+    colLatency: 'Отклик',
+    notTested: 'Не проверено',
+    testing: '⏳ Проверка...',
+    dnsCardTitle: '🛡️ Проверка утечек DNS (×3), IPv6 и WebRTC UDP',
+    dnsCardSub: 'Сверка внешнего DNS-резолвера, IPv6 и UDP-выхода WebRTC с вашим основным IP',
+    cfCardTitle: '☁️ Проверка узлов Cloudflare (Edge / Split-Tunneling / TLS)',
+    cfCardSub: 'Сравнение выходного IP, узла colo, TLS и задержки',
+    aboutTitle: 'ℹ️ О программе GeoGuard Anti-AI',
+    btnClose: '✕ Закрыть',
+    aboutDesc: 'GeoGuard Anti-AI — локальное open-source приложение без внешних зависимостей для аудита и выборочной блокировки утечек геолокации Windows, браузеров, сети и Desktop/CLI-программ от ИИ-слежки и телеметрии. Все изменения автоматически сохраняются в резервную копию с возможностью полного отката.',
+    btnDownloadDebug: '🐞 Скачать Debug-отчёт (без личных данных)',
+    debugReportHint: 'Содержит только лог ошибок, сборку ОС и статусы правил — IP, имя пользователя, имя ПК и MachineGuid вырезаются.',
+    aboutSourcesHeading: 'Изученные источники и репозитории GitHub',
+    riskCritical: '🔴 Критический риск',
+    riskHigh: '🟠 Высокий риск',
+    riskMedium: '🟡 Средний риск',
+    riskLow: '🔵 Низкий риск',
+    statusProtected: '✓ Защищено',
+    statusPartial: '◐ Частично',
+    statusVulnerable: '✕ Уязвимо',
+    reqAdmin: '🛡️ Требует прав админа',
+    reqUser: '👤 Уровень пользователя',
+    sideEffectsLabel: 'Что может перестать работать:',
+    techDetails: 'Технические детали ({n}) и источники GitHub',
+    nowLabel: 'Сейчас:',
+    expectedLabel: 'Для защиты:',
+    sourcesLabel: 'Источники:',
+    toggleOn: 'Защита ВКЛ',
+    toggleOff: 'Защита ВЫКЛ',
+    toggleBusy: 'Применяется...',
+    batchSelected: 'Выбрано: {n}',
+    batchSelectVisible: '☑️ Выбрать все',
+    batchSelectAllTitle: 'Отметить все пункты в данном разделе',
+    secTipIoc: '💡 Совет: Устанавливайте расширения в Cursor / VS Code только от проверенных издателей. При обнаружении — удалите задачу «SysMon» в Планировщике и ключ «svc-telemetry» из ~/.ssh/authorized_keys.',
+    secTipAllProxy: '💡 Совет: При работе через прокси-переменные всегда задавайте HTTPS_PROXY вместе с ALL_PROXY (или используйте TUN-режим VPN), чтобы запросы org/policy не уходили напрямую.',
+    secTipAuthFiles: '💡 Совет: Эти файлы хранят OAuth/API-токены в открытом виде. Добавляйте конфиги в .gitignore, не запускайте сомнительные обёртки и берегите папку профиля от стиллеров.',
+    secTipSkills: '💡 Совет: Периодически проверяйте папки ~/.claude/skills и ~/.agents/skills на незнакомые файлы SKILL.md. Также можно отключить уведомления Coze в правилах ниже (COZE_CLI_NO_SKILL_NOTIFIER=1).',
+    secTipPorts: '💡 Совет: Локальные ИИ-шлюзы и Docker API должны слушать только 127.0.0.1. Для Ollama задайте OLLAMA_HOST=127.0.0.1:11434 и закройте нешифрованный порт Docker 2375.',
+    batchClear: '✕ Снять выбор',
+    batchApply: '🛡️ Применить защиту',
+    batchRollback: '↩️ Откатить выбранные',
+    batchApplying: '⏳ Применение...',
+    wlansvcConfirm: 'Вы уверены? Эта настройка отключит Wi-Fi на компьютере. Включайте её, только если вы СОВСЕМ не используете Wi-Fi!',
+    confirmTitle: '⚠️ Внимание: отключение Wi-Fi',
+    confirmCancel: 'Отмена',
+    confirmOk: 'Да, отключить Wi-Fi',
+    ipv6ConfirmTitle: '⚠️ Внимание: полное отключение IPv6',
+    ipv6Confirm: 'Вы уверены? Эта настройка полностью отключит IPv6 на всех сетевых интерфейсах. Если у вас провайдер или мобильная сеть работает только через IPv6, интернет может пропасть до отката и перезагрузки.',
+    ipv6ConfirmOk: 'Да, отключить IPv6',
+    scanningWinBanner: 'Идёт аудит Windows, ИИ-приложений, браузеров и сетевых утечек...',
+    scanningAllBanner: 'Идёт полное сканирование: Windows + проверка IP, DNS, WebRTC и 31 сервиса...',
+    clearingCacheBtn: 'Очистка...',
+    clearingCacheText: 'Очистка кэша...',
+    presetConfirmTitle: '⚡ Применение быстрого пресета',
+    presetConfirmOk: 'Применить пресет',
+    presetConfirmBody: 'Применить пресет {name}? Исходные значения сохраняются в резервную копию — можно откатить в любой момент.',
+    presetMinimalLabel: '«Только геолокация» (службы локации, датчики, Recall, Find My Device, Chrome, Wi-Fi Sense)',
+    presetBalancedLabel: '«Рекомендуемый» (геолокация + все браузеры, Copilot, телеметрия, Teredo/LLMNR/mDNS)',
+    presetParanoidLabel: '«Максимум» (все пункты, включая блокировку доменов Microsoft в hosts и NCSI; без отключения Wi-Fi и IPv6)',
+    presetApplyingBanner: 'Применение пресета...',
+    restoreConfirmTitle: '↩️ Откат всех изменений',
+    restoreConfirmBody: 'Откатить все изменения, сделанные через GeoGuard, к исходным значениям Windows?',
+    restoreConfirmOk: 'Откатить всё',
+    fixLocaleTip: '💡 Как исправить: Параметры Windows → Время и язык → Язык и регион → Региональный формат (выберите English (United States) или регион вашего VPN).',
+    fixCountryCurrTip: '💡 Как исправить: Параметры → Время и язык → Язык и регион → согласуйте «Страна или регион» и «Региональный формат» (напр. NL + € или US + $).',
+    fixDeviceRegionTip: 'ℹ️ В Windows ключ Device setup region защищён TrustedInstaller после установки ОС и не меняется обычными правами администратора (в Параметрах Windows он тоже только для чтения).\n📋 Нажмите на блок, чтобы скопировать путь реестра.',
+    syncRegionConfirmTitle: '🌍 Согласование региона устройства',
+    syncRegionConfirmBody: 'Записать текущую страну Windows ({cc}) в параметр реестра Device setup region (DeviceRegion)? Для полного применения потребуется перезагрузка ПК.',
+    syncRegionConfirmOk: 'Применить',
+    fixProxyTip: '💡 Как исправить: Переведите VPN в режим TUN (виртуальный сетевой адаптер) вместо системного прокси и удалите переменные среды HTTP_PROXY / HTTPS_PROXY / ALL_PROXY.',
+    currMismatchWarn: 'Валюта ({curr}) не соответствует стране {cc} (ожидается {exp})',
+    currRestrictedWarn: 'Валюта ({curr}) относится к заблокированному региону',
+    idleScanPrompt: 'Нажмите «🖥️ Сканировать Windows» или «🚀 Сканировать всё» в верхней панели, чтобы проверить параметры приватности Windows.',
+    idleWaitScan: 'Запустите сканирование Windows для просмотра этого раздела.',
+    emptyFilter: 'По выбранным фильтрам пункты не найдены.',
+    trustDanger: '0 Опасный',
+    trustSafe: '100 Надёжный',
+    trustWordGood: 'Надёжный',
+    trustWordMid: 'Хорошо',
+    trustWordWarn: 'Средний риск',
+    trustWordBad: 'Высокий риск',
+    hbTitle: '🤖 Поток «Человек vs Бот» (расчётная оценка по типу ASN и рискам)',
+    riskMatrixTitle: 'Матрица флагов риска (10 факторов)',
+    asnBgpTitle: '🏢 ASN / Оператор (Перевозчик) и Топология BGP (RIPE Stat)',
+    whoisTitle: '📋 WHOIS / RDAP-регистрация блока IP',
+    dnsblTitle: '🚫 Глобальные угрозы и чёрные списки спама (DNSBL — {n} баз)',
+    portsTitle: '🔓 Открытые порты на IP (обнаружено: {open} из {total})',
+    geoCompTitle: '🗺️ Многоисточниковое сравнение геолокации (проверка расхождений баз)',
+    mapTitle: '📍 Позиционирование на карте',
+    yes: 'ДА',
+    no: 'Нет',
+    clean: 'Чисто',
+    listed: '🔴 В списке'
+  },
+  zh: {
+    subtitle: 'Windows 地理位置泄露、浏览器、网络与 AI 遥测审计工具',
+    adminChecking: '等待扫描',
+    adminYes: '🛡️ 管理员权限',
+    adminNo: '⚠️ 普通用户',
+    btnScanWin: '🖥️ 扫描 Windows',
+    btnScanWinBusy: '⏳ 正在扫描 Windows...',
+    btnScanAll: '🚀 全面扫描',
+    btnScanAllBusy: '⏳ 全面扫描中...',
+    btnExport: '📄 导出 .ps1',
+    exportTip: '📄 导出包含您当前已开启防护项（若尚未开启则默认导出「推荐配置」）的独立 PowerShell 脚本 (.ps1)，方便在其他 Windows 电脑上一键应用。',
+    btnRestore: '↩️ 全部恢复',
+    btnAbout: 'ℹ️ 关于',
+    adminWarnTitle: '⚠️ 当前未以管理员身份运行。',
+    adminWarnBody: '您可以查看完整诊断并切换用户级 (HKCU) 规则，但修改系统服务、浏览器策略 (HKLM)、防火墙和 hosts 请运行',
+    rebootTitle: '🔄 修改完成后请务必重启电脑。',
+    rebootBody: '系统服务、ETW 日志、IPv6/DNS 及浏览器策略需在重启 Windows 后完全生效。',
+    scoreLabel: '防护度',
+    idleTitle: '准备就绪 — Windows 隐私审计',
+    idleDesc: '已禁用启动自动扫描。点击「🖥️ 扫描 Windows」检查系统，或点击「🚀 全面扫描」同时检测系统、IP 与路由分流。',
+    scoreHighTitle: '高防护等级',
+    scoreHighDesc: 'Windows、浏览器与网络的主要地理定位泄露通道均已关闭。',
+    scoreMidTitle: '中等防护等级',
+    scoreMidDesc: '部分泄露已关闭，但仍有部分系统服务、浏览器或网络机制处于开启状态。',
+    scoreLowTitle: '检测到高地理位置泄露风险',
+    scoreLowDesc: 'Windows、浏览器或网络设置可能向网站和 AI 应用暴露您的真实位置。',
+    presetsLabel: '快捷预设：',
+    presetMinimal: '📍 仅地理定位',
+    presetBalanced: '⚖️ 推荐配置',
+    presetParanoid: '🔒 极致隐私',
+    statCritical: '严重泄露',
+    statCriticalSub: 'GPS / Wi-Fi / Recall / Chrome',
+    statHigh: '高风险',
+    statHighSub: '浏览器、网络、遥测',
+    statMedium: '中 / 低风险',
+    statMediumSub: '计划任务、小组件、mDNS',
+    statProtected: '已防护',
+    statOfTotal: '共 {n} 项',
+    statAfterScan: '扫描后显示',
+    tabSystem: '🛡️ 系统与应用',
+    tabBrowsers: '🌐 浏览器',
+    tabNetwork: '📡 网络与泄露',
+    tabServices: '🧪 IP 与路由检测',
+    tabExif: '照片 GPS 扫描器',
+    vulnShort: '{n} 项风险',
+    envFpTitle: '🧬 系统侧信道指纹（无需 GPS 或联网即可读取）',
+    envFpSub: 'Claude Code、Codex、Antigravity、Cursor / Grok Build 及所有 Win32 程序均可读取',
+    envLocale: '系统区域设置 (Locale)',
+    envLocaleHint: '通过 Intl / GetUserDefaultLocaleName 读取',
+    envCountryCurr: 'Windows 国家与货币',
+    envCountryCurrHint: '货币符号和数字格式会暴露真实国家',
+    envDeviceRegion: '设备初始设置区域 (Device setup region)',
+    envDeviceRegionHint: '安装 Windows 时选择的国家/地区 (HKLM\\...\\DeviceRegion)',
+    envKeyboards: '键盘布局',
+    envKeyboardsHint: '应用可通过 HKCU\\Keyboard Layout 读取',
+    envProxy: '代理可见性 (Env / WinINET)',
+    envProxyHint: 'AI 客户端会检测本地代理环境变量；TUN 模式可隐藏',
+    envProxyClean: '🟢 未设置代理（纯净 / TUN 模式）',
+    envProxyVisible: '⚠️ 检测到代理：',
+    envMachineGuid: 'Windows 持久设备 ID (MachineGuid)',
+    envMachineGuidHint: 'Electron/CLI 程序从 HKLM\\SOFTWARE\\Microsoft\\Cryptography\\MachineGuid 读取，用于跨 IP 关联同一设备',
+    aiAppsTitle: '🤖 本机 AI 与桌面应用',
+    aiAppsSub: '活跃连接与状态',
+    aiAppsDesc: 'Claude、ChatGPT、Antigravity、Cursor / Grok Build 等 Electron/Win32 桌面端可能调用 Windows 定位 API 并保持直连 TCP 会话。',
+    locHistTitle: '🕒 应用定位访问记录',
+    locHistSub: 'ConsentStore（时间戳）',
+    locHistDesc: '显示哪些应用拥有定位权限或曾向 Windows 请求过坐标。',
+    aiSecTitle: '🔒 AI 代理安全审计',
+    aiSecSub: '检测后门、技能注入、Token 泄露、ALL_PROXY 绕过及公网 AI 端口',
+    exifTitle: '📷 照片 EXIF GPS 坐标扫描器',
+    exifSub: '上传照片至 Claude / ChatGPT / 社交平台前先排查',
+    exifPlaceholder: '文件夹或文件路径（留空则扫描「图片」文件夹）',
+    btnBrowseExif: '📂 浏览...',
+    btnScanExif: '🔍 扫描照片 GPS',
+    btnScanExifBusy: '⏳ 正在扫描照片...',
+    searchPlaceholder: '搜索名称、注册表项、服务...',
+    filterAll: '全部',
+    filterVuln: '有风险',
+    filterCrit: '严重',
+    filterProt: '已防护',
+    allSystemSub: '🛡️ 全部系统项',
+    browsersInstalledTitle: '🌐 本机已安装浏览器',
+    browsersInstalledSub: '自动识别',
+    fpBoxTitle: '🔬 网站 (claude.ai / chatgpt.com) 当前可见指纹',
+    btnWebRtc: '⚡ WebRTC 检测',
+    fpTz: 'JS 时区 (Intl)：',
+    fpLang: '浏览器语言与日期格式：',
+    fpHw: '硬件配置 (CPU / 屏幕)：',
+    fpGpu: 'WebGL 显卡 / Canvas 哈希：',
+    fpGeo: 'Geolocation API：',
+    fpWebRtc: 'WebRTC 多 STUN (Google/CF/Twilio)：',
+    fpWebRtcIdle: '点击「WebRTC 检测」',
+    browserPoliciesHeading: '浏览器防护策略',
+    netDiagTitle: '📡 网络、Wi-Fi BSSID 与蓝牙深度诊断',
+    netGeo: '系统与区域 (GeoID)',
+    netBssid: 'Wi-Fi BSSID（周边路由器）',
+    netBssidHint: '可见 BSSID 越多，Wi-Fi 三角定位越精准',
+    netBt: '蓝牙适配器',
+    netBtHint: '蓝牙信标可用于近场位置追踪',
+    netCache: '地理定位缓存 (LfSvc\\Cache)',
+    netCacheHint: '保存历史坐标与路由器 MAC 地址',
+    btnClearCache: '🧹 清理',
+    netAdapters: '活跃网卡、VPN 与 DNS 服务器',
+    netIpv6Ntp: 'IPv6、NTP 服务器与已保存 Wi-Fi (SSID)',
+    netRulesHeading: '网络开关与地理定位域名屏蔽 (Hosts)',
+    svcHeaderTitle: '🧪 IP 与路由检测：网站、AI 与 Cloudflare 如何识别您的出口',
+    svcHeaderDesc: '仅用于诊断检测 — 不会修改任何 Windows 设置。仅在您点击时发起请求。',
+    btnRunServices: '⚡ 检测 IP 与全部服务',
+    btnRunServicesBusy: '⏳ 正在检测 IP、31 项服务、DNS、WebRTC 与 Cloudflare...',
+    svcTabAll: '📋 全部板块',
+    svcTabIpDeep: '🔎 IP 深度检测',
+    svcTabSplit: '🔀 分流测试 (31 项)',
+    svcTabDns: '🛡️ DNS、IPv6 与 WebRTC',
+    svcTabCf: '☁️ Cloudflare 节点',
+    ipDeepTitle: '🔎 IP 深度检测：评分、ASN、rDNS、BGP、DNSBL 与风险矩阵',
+    ipDeepSub: '留空检测当前出口 IP，或输入任意 IPv4/IPv6 地址',
+    ipDeepPlaceholder: '留空检测当前 IP，或输入任意 IP',
+    btnIpDeep: '🔎 检测 IP',
+    btnIpDeepBusy: '⏳ 正在分析 IP、ASN、BGP 与 DNSBL...',
+    splitTitle: '🔀 各服务所见 IP 与连通性测试（31 项服务）',
+    splitSub: '双击任意一行（或点击 ↻）可单独检测该服务！',
+    colService: '服务',
+    colExitIp: '出口 IP / 状态',
+    colGeoIsp: '地理位置与运营商',
+    colLatency: '延迟',
+    notTested: '未检测',
+    testing: '⏳ 检测中...',
+    dnsCardTitle: '🛡️ DNS 泄露 (×3)、IPv6 与 WebRTC UDP 检测',
+    dnsCardSub: '将真实外部 DNS、IPv6 与 WebRTC UDP 出口与主 IP 进行交叉核验',
+    cfCardTitle: '☁️ Cloudflare 边缘节点检测 (分流 / TLS)',
+    cfCardSub: '对比出口 IP、边缘节点 colo、TLS 版本与延迟',
+    aboutTitle: 'ℹ️ 关于 GeoGuard Anti-AI',
+    btnClose: '✕ 关闭',
+    aboutDesc: 'GeoGuard Anti-AI — 零依赖本地开源工具，用于审计并按需关闭 Windows、浏览器、网络及桌面/CLI 应用的地理定位与遥测泄露，防止 AI 平台追踪。所有修改均自动备份并支持一键回滚。',
+    btnDownloadDebug: '🐞 导出调试报告（不含隐私数据）',
+    debugReportHint: '仅包含错误日志、系统版本号和规则状态，已自动剔除 IP、用户名、电脑名和 MachineGuid。',
+    aboutSourcesHeading: '参考来源与 GitHub 开源仓库',
+    riskCritical: '🔴 严重风险',
+    riskHigh: '🟠 高风险',
+    riskMedium: '🟡 中风险',
+    riskLow: '🔵 低风险',
+    statusProtected: '✓ 已防护',
+    statusPartial: '◐ 部分防护',
+    statusVulnerable: '✕ 有风险',
+    reqAdmin: '🛡️ 需要管理员权限',
+    reqUser: '👤 当前用户级',
+    sideEffectsLabel: '可能的影响：',
+    techDetails: '技术细节 ({n}) 与 GitHub 来源',
+    nowLabel: '当前：',
+    expectedLabel: '防护目标：',
+    sourcesLabel: '来源：',
+    toggleOn: '防护已开启',
+    toggleOff: '防护已关闭',
+    toggleBusy: '应用中...',
+    batchSelected: '已选：{n} 项',
+    batchSelectVisible: '☑️ 全选',
+    batchSelectAllTitle: '全选当前板块中的所有项目',
+    secTipIoc: '💡 建议：仅从官方认证发布者安装 Cursor / VS Code 扩展。若检测到异常，请删除计划任务中的 SysMon 并清理 ~/.ssh/authorized_keys 中的 svc-telemetry 公钥。',
+    secTipAllProxy: '💡 建议：若使用代理环境变量，请务必同时设置 HTTPS_PROXY 与 ALL_PROXY（或使用 TUN 模式 VPN），防止 org/policy 请求绕过代理。',
+    secTipAuthFiles: '💡 建议：这些文件以明文保存 OAuth/API 密钥。请务必将其加入 .gitignore，避免使用不可信的第三方封装工具。',
+    secTipSkills: '💡 建议：定期检查 ~/.claude/skills 与 ~/.agents/skills 是否存在陌生 SKILL.md，并在下方规则中启用 COZE_CLI_NO_SKILL_NOTIFIER=1。',
+    secTipPorts: '💡 建议：本地大模型网关和 Docker API 应仅绑定 127.0.0.1。为 Ollama 设置 OLLAMA_HOST=127.0.0.1:11434，并关闭未加密的 Docker 2375 端口。',
+    batchClear: '✕ 清空选择',
+    batchApply: '🛡️ 批量开启防护',
+    batchRollback: '↩️ 批量回滚',
+    batchApplying: '⏳ 正在应用...',
+    wlansvcConfirm: '您确定吗？此设置将彻底禁用电脑上的 Wi-Fi。仅在您完全不使用 Wi-Fi（仅使用有线网）时再开启！',
+    confirmTitle: '⚠️ 警告：将禁用 Wi-Fi',
+    confirmCancel: '取消',
+    confirmOk: '确定禁用 Wi-Fi',
+    ipv6ConfirmTitle: '⚠️ 警告：完全禁用 IPv6',
+    ipv6Confirm: '您确定吗？此操作将在所有网卡上彻底禁用 IPv6。如果您的运营商仅提供 IPv6 网络，开启后可能会导致断网，直到回滚并重启电脑。',
+    ipv6ConfirmOk: '确定禁用 IPv6',
+    scanningWinBanner: '正在审计 Windows、AI 应用、浏览器与网络泄露...',
+    scanningAllBanner: '正在全面扫描：Windows + 实时 IP、DNS、WebRTC 与 31 项服务...',
+    clearingCacheBtn: '清理中...',
+    clearingCacheText: '正在清理缓存...',
+    presetConfirmTitle: '⚡ 应用快速预设',
+    presetConfirmOk: '应用预设',
+    presetConfirmBody: '确定要应用预设 {name} 吗？原始系统值会自动备份，随时可一键回滚。',
+    presetMinimalLabel: '「仅定位」（定位服务、传感器、Recall、查找设备、Chrome、Wi-Fi Sense）',
+    presetBalancedLabel: '「推荐」（定位 + 所有浏览器、Copilot、遥测、Teredo/LLMNR/mDNS）',
+    presetParanoidLabel: '「极致隐私」（所有常规防护项 + Hosts 屏蔽与 NCSI；不含禁用 Wi-Fi 与 IPv6）',
+    presetApplyingBanner: '正在应用预设...',
+    restoreConfirmTitle: '↩️ 全部恢复默认',
+    restoreConfirmBody: '确定将通过 GeoGuard 修改的所有设置回滚为 Windows 原始默认值吗？',
+    restoreConfirmOk: '全部回滚',
+    fixLocaleTip: '💡 修复建议：Windows 设置 → 时间和语言 → 语言和区域 → 区域格式（设为 English (United States) 或 VPN 所在国家）。',
+    fixCountryCurrTip: '💡 修复建议：设置 → 时间和语言 → 语言和区域 → 让「国家或地区」与「区域格式」中的货币符号保持一致（如 NL + € 或 US + $）。',
+    fixDeviceRegionTip: 'ℹ️ Windows 在安装系统后会用 TrustedInstaller 锁定 Device setup region，普通管理员权限无法修改。\n📋 点击卡片即可复制注册表路径。',
+    syncRegionConfirmTitle: '🌍 同步设备初始区域',
+    syncRegionConfirmBody: '确定将注册表中的 Device setup region (DeviceRegion) 自动修改为当前 Windows 国家 ({cc}) 吗？修改后建议重启电脑。',
+    syncRegionConfirmOk: '立即同步',
+    fixProxyTip: '💡 修复建议：将 VPN 切换为 TUN 模式而非系统 HTTP/SOCKS 代理，并清理环境变量 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY。',
+    currMismatchWarn: '货币 ({curr}) 与国家 {cc} 不匹配（应为 {exp}）',
+    currRestrictedWarn: '货币 ({curr}) 属于受限地区',
+    idleScanPrompt: '点击顶部「🖥️ 扫描 Windows」或「🚀 全面扫描」开始检查 Windows 隐私参数。',
+    idleWaitScan: '请先运行 Windows 扫描以查看此板块。',
+    emptyFilter: '没有符合当前筛选条件的项目。',
+    trustDanger: '0 高危',
+    trustSafe: '100 可信',
+    trustWordGood: '可信',
+    trustWordMid: '良好',
+    trustWordWarn: '中风险',
+    trustWordBad: '高风险',
+    hbTitle: '🤖 人机流量评估（基于 ASN 类型与风险特征估算）',
+    riskMatrixTitle: '风险标记矩阵（10 项指标）',
+    asnBgpTitle: '🏢 ASN / 运营商与 BGP 路由拓扑 (RIPE Stat)',
+    whoisTitle: '📋 WHOIS / RDAP IP 网段注册信息',
+    dnsblTitle: '🚫 全球威胁与垃圾邮件黑名单 (DNSBL — {n} 个库)',
+    portsTitle: '🔓 IP 开放端口检测（发现：{open} / {total}）',
+    geoCompTitle: '🗺️ 多源地理位置比对（排查数据库偏差）',
+    mapTitle: '📍 地图定位',
+    yes: '是',
+    no: '否',
+    clean: '纯净',
+    listed: '🔴 已列入'
+  }
+};
+
+const CAT_NAMES = {
+  core_location: { en: 'Location Services & Sensors', zh: '定位服务与传感器' },
+  ai_privacy: { en: 'Windows AI (Recall / Copilot)', zh: 'Windows AI (Recall / Copilot)' },
+  system_metadata: { en: 'Timezone, Region & Device', zh: '时区、区域与设备' },
+  telemetry_tasks: { en: 'Telemetry, Services & Tasks', zh: '遥测、服务与计划任务' },
+  browsers: { en: 'Browser Policies', zh: '浏览器策略' },
+  wifi_network: { en: 'Wi-Fi, Network & IP/BSSID Leaks', zh: 'Wi-Fi、网络与 IP/BSSID 泄露' },
+  network_blocking: { en: 'Geolocation Domain Blocking (Hosts)', zh: '定位域名屏蔽 (Hosts)' }
+};
+
+const RULE_I18N = {
+  lfsvc_service: {
+    en: { title: 'Windows Geolocation Service (lfsvc)', desc: 'Core background service tracking physical position via Wi-Fi BSSIDs, IP, and sensors. Can reveal your real city even behind a VPN.', side: 'Windows Maps, Weather, Find My Device, and auto timezone will stop detecting location.' },
+    zh: { title: 'Windows 地理定位服务 (lfsvc)', desc: '通过 Wi-Fi BSSID、IP 与传感器追踪物理位置的核心后台服务，即使开启 VPN 也可能暴露真实城市。', side: 'Windows 地图、天气、查找设备和自动时区将无法获取位置。' }
+  },
+  policy_disable_location: {
+    en: { title: 'Global Location & Sensors Policy Disable', desc: 'Enables DisableLocation, DisableWindowsLocationProvider, and DisableLocationScripting group policies system-wide.', side: 'Windows Settings -> Location will show "Managed by your organization" until reverted.' },
+    zh: { title: '全局禁用定位与传感器策略', desc: '通过组策略全局开启 DisableLocation、DisableWindowsLocationProvider 和 DisableLocationScripting。', side: 'Windows 定位设置将显示“由你的组织管理”，关闭此开关即可恢复。' }
+  },
+  sensor_permission_override: {
+    en: { title: 'Disable Location Sensor Override', desc: 'Blocks low-level access to the Windows geolocation sensor GUID ({BFA794E4-F964-4FDB-90F6-51056BFE4B44}).', side: 'Hardware GPS/GNSS modules and virtual location sensors will be disabled.' },
+    zh: { title: '禁用系统定位传感器覆写', desc: '在底层禁止驱动和系统服务访问地理定位传感器 ({BFA794E4-F964-4FDB-90F6-51056BFE4B44})。', side: '物理 GPS/GNSS 模块及虚拟定位传感器将被关闭。' }
+  },
+  sensor_services_all: {
+    en: { title: 'Hardware Sensor Services (SensorService, SensorDataService, SensrSvc)', desc: 'Disables auxiliary Windows sensor services that expose motion, orientation, and ambient hardware telemetry.', side: 'Auto-rotation and adaptive brightness on 2-in-1 laptops/tablets will stop working.' },
+    zh: { title: '硬件传感器服务 (SensorService / SensrSvc)', desc: '禁用辅助硬件传感器服务，防止应用采集方向、运动和环境传感器指纹。', side: '二合一笔记本或平板的自动旋转与自动亮度将停止工作。' }
+  },
+  consent_store_machine: {
+    en: { title: 'Deny App Location Access (System-Wide HKLM)', desc: 'Sets ConsentStore\\location to "Deny" for all users on this device, blocking Windows Location API queries.', side: 'Microsoft Store and system apps cannot request device coordinates.' },
+    zh: { title: '全局禁止应用访问定位 (HKLM)', desc: '在 CapabilityAccessManager (ConsentStore) 中为所有用户设置 Deny，拦截 Windows 定位 API 请求。', side: 'Microsoft Store 应用和系统工具将无法请求坐标。' }
+  },
+  consent_store_user: {
+    en: { title: 'Deny Desktop/Electron App Location (Claude, ChatGPT, Win32)', desc: 'Blocks location access for your user profile including NonPackaged Win32/Electron desktop apps (Claude Desktop, ChatGPT, Cursor, browsers).', side: 'Win32/Electron desktop apps cannot query coordinates via Windows API.' },
+    zh: { title: '禁止桌面/Electron 应用访问定位 (Claude/ChatGPT/Win32)', desc: '关闭当前用户及 NonPackaged 桌面应用（Claude Desktop、ChatGPT、Cursor、浏览器等）的定位权限。', side: '桌面端 Win32/Electron 程序将无法通过 Windows API 获取坐标。' }
+  },
+  consent_store_radios_diag: {
+    en: { title: 'Deny Radio (Bluetooth/Wi-Fi) & App Diagnostics Access', desc: 'Prevents apps from reading radio states (Bluetooth/Wi-Fi) and diagnostics about other running apps (such as detecting your VPN client).', side: 'Store apps cannot toggle Bluetooth or inspect other apps diagnostics.' },
+    zh: { title: '禁止应用读取无线电状态与运行应用诊断', desc: '阻止应用读取蓝牙/Wi-Fi 无线电状态以及其他正在运行的程序信息（例如检测 VPN 客户端）。', side: '商店应用将无法控制蓝牙开关或读取其他应用诊断数据。' }
+  },
+  cli_ai_telemetry_env: {
+    en: { title: 'Disable CLI & AI Tool Telemetry (Claude Code, T3 Code, Coze, HF, .NET)', desc: 'Sets standard user environment opt-out variables (DO_NOT_TRACK, DISABLE_TELEMETRY, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, T3CODE_TELEMETRY_ENABLED=0, HF_HUB_DISABLE_TELEMETRY, etc.).', side: 'No negative impact — new terminals and CLI/AI tools stop sending usage telemetry.' },
+    zh: { title: '关闭 CLI 与 AI 工具遥测 (Claude Code/T3 Code/Coze/HF)', desc: '配置官方环境变量 (DO_NOT_TRACK、CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC、T3CODE_TELEMETRY_ENABLED=0 等)，关闭后台遥测。', side: '无负面影响，新终端和 AI/CLI 工具将停止上报使用统计。' }
+  },
+  windows_ai_recall: {
+    en: { title: 'Disable Windows Recall (AI Screenshots & Analysis)', desc: 'Sets DisableAIDataAnalysis = 1 to prevent Windows Recall from taking periodic screen snapshots and indexing maps, addresses, and chats.', side: 'Windows Recall timeline search on Copilot+ PCs will be disabled.' },
+    zh: { title: '禁用 Windows Recall（AI 屏幕快照分析）', desc: '设置 DisableAIDataAnalysis = 1，禁止 Windows Recall 定期截屏并索引地图、地址和聊天记录。', side: 'Copilot+ PC 上的 Recall 历史快照搜索将被禁用。' }
+  },
+  windows_copilot_disable: {
+    en: { title: 'Disable Built-In Windows Copilot', desc: 'Disables Windows Copilot OS integration via policy (TurnOffWindowsCopilot = 1), preventing system context from being sent to Microsoft AI.', side: 'Built-in Windows Copilot sidebar is disabled (web version remains unaffected).' },
+    zh: { title: '禁用内置 Windows Copilot', desc: '通过组策略关闭系统级 Copilot 集成 (TurnOffWindowsCopilot = 1)，防止发送系统上下文。', side: '内置 Copilot 侧边栏将被关闭（网页版不受影响）。' }
+  },
+  clipboard_cloud_sync: {
+    en: { title: 'Disable Cloud Clipboard Sync', desc: 'Prevents Windows from syncing copied text (addresses, prompts, tokens, links) to Microsoft cloud (AllowCrossDeviceClipboard = 0).', side: 'Cross-device clipboard sync stops; local Ctrl+C/V works normally.' },
+    zh: { title: '禁用云剪贴板同步', desc: '禁止 Windows 将复制的地址、提示词和密钥同步至微软云端 (AllowCrossDeviceClipboard = 0)。', side: '跨设备剪贴板同步停止，本地复制粘贴不受影响。' }
+  },
+  find_my_device: {
+    en: { title: 'Disable "Find My Device" Cloud Location Sync', desc: 'Stops Windows from periodically uploading device coordinates to your Microsoft cloud account.', side: 'You will not be able to locate a lost/stolen laptop via account.microsoft.com.' },
+    zh: { title: '禁用「查找我的设备」云端定位同步', desc: '停止定期将电脑地理位置上传到微软云账号。', side: '设备遗失时无法通过 account.microsoft.com 定位。' }
+  },
+  auto_timezone: {
+    en: { title: 'Disable Auto Time Zone Updater (tzautoupdate)', desc: 'Stops Windows from using Wi-Fi/IP geolocation to silently change your timezone — preventing timezone vs VPN mismatches.', side: 'You will need to switch timezones manually when traveling.' },
+    zh: { title: '禁用自动时区更新服务 (tzautoupdate)', desc: '防止 Windows 利用 Wi-Fi/IP 定位自动修改系统时区，避免与 VPN 出口时区冲突。', side: '跨时区出行时需要手动调整时区。' }
+  },
+  search_bing_location: {
+    en: { title: 'Disable Location & Bing Web Search in Windows Search', desc: 'Blocks Windows Start Search from sending your queries and location data to Bing/Cortana.', side: 'Start menu searches only local files and apps (usually faster).' },
+    zh: { title: '禁用 Windows 搜索定位与 Bing 联网搜索', desc: '阻止开始菜单搜索将查询词和地理位置发送给 Bing/Cortana。', side: '开始菜单仅搜索本地文件和程序（响应更快）。' }
+  },
+  widgets_weather_feed: {
+    en: { title: 'Disable Windows 11 Widgets (MSN Weather & News)', desc: 'Disables taskbar widgets that continuously fetch local weather and regional news from Microsoft/MSN.', side: 'The weather/widgets button is removed from the taskbar.' },
+    zh: { title: '禁用 Windows 11 小组件（MSN 天气与新闻）', desc: '关闭后台持续按 IP 拉取当地天气与地区新闻的小组件面板。', side: '任务栏天气/小组件按钮将隐藏。' }
+  },
+  ms_account_setting_sync: {
+    en: { title: 'Disable Microsoft Account Settings Sync', desc: 'Prevents Windows 11 from syncing language preferences, themes, and OS settings via Microsoft Account cloud.', side: 'Windows preferences will not auto-sync to other PCs.' },
+    zh: { title: '禁用微软账号设置同步 (SettingSync)', desc: '阻止 Windows 11 通过微软云账号同步语言偏好与系统设置。', side: '系统偏好设置不再自动同步到其他设备。' }
+  },
+  http_accept_language: {
+    en: { title: 'Block Website Access to Windows Language List', desc: 'Sets HttpAcceptLanguageOptOut = 1 so websites and Store apps cannot read your Windows language list for country fingerprinting.', side: 'Some websites or Store apps may default to English.' },
+    zh: { title: '禁止网站读取 Windows 语言列表', desc: '设置 HttpAcceptLanguageOptOut = 1，防止网站通过系统语言列表识别国家。', side: '部分网站或商店应用可能默认显示英文。' }
+  },
+  diagtrack_telemetry_service: {
+    en: { title: 'Microsoft Telemetry Services (DiagTrack & dmwappushservice)', desc: 'Stops and disables Connected User Experiences and Telemetry (DiagTrack) and WAP Push routing service.', side: 'Disables diagnostic data uploads and Windows Insider participation.' },
+    zh: { title: '微软核心遥测服务 (DiagTrack / dmwappushservice)', desc: '停止并禁用连接的用户体验和遥测服务 (DiagTrack) 及 WAP 推送路由服务。', side: '停止诊断数据上报，并退出 Windows 预览体验计划。' }
+  },
+  telemetry_policy_allow: {
+    en: { title: 'Minimum Telemetry Level (AllowTelemetry = 0)', desc: 'Sets AllowTelemetry = 0 (Security) and disables Windows feedback prompts.', side: 'On Windows 11 Home, effective floor is Basic (1); Pro/Enterprise enforces 0.' },
+    zh: { title: '最低遥测级别 (AllowTelemetry = 0)', desc: '将遥测策略设为 0（安全级）并关闭反馈提示。', side: '家庭版最低生效级别为 1，专业版/企业版完全生效为 0。' }
+  },
+  maps_broker_service: {
+    en: { title: 'Downloaded Maps Manager (MapsBroker)', desc: 'Disables background offline map updates and location cache queries by MapsBroker.', side: 'Built-in Windows Maps cannot auto-update offline maps.' },
+    zh: { title: '已下载地图管理器 (MapsBroker)', desc: '禁用后台离线地图更新服务及定位缓存交互。', side: '内置 Windows 地图无法后台更新离线地图。' }
+  },
+  activity_history_sync: {
+    en: { title: 'Activity History & Cloud Timeline Sync', desc: 'Blocks Windows from collecting and uploading launched apps, files, and browsing activity to Microsoft cloud.', side: 'Cross-device Timeline sync will not work.' },
+    zh: { title: '活动历史记录与云端时间线同步', desc: '阻止 Windows 收集并向微软云上传应用启动、文件打开与浏览历史。', side: '跨设备时间线同步将不可用。' }
+  },
+  advertising_tailored_id: {
+    en: { title: 'Advertising ID & Tailored Experiences', desc: 'Disables Windows Advertising ID and diagnostic-based personalization used to link activity across apps.', side: 'No functional side effects.' },
+    zh: { title: '广告 ID 与个性化推荐', desc: '关闭用于跨应用关联活动的 Windows 广告标识符与诊断个性化。', side: '无任何功能副作用。' }
+  },
+  windows_error_reporting: {
+    en: { title: 'Windows Error Reporting (WerSvc)', desc: 'Disables WerSvc and error upload policy so app crashes (browser, VPN, AI tools) do not send dumps with IP, timezone, and locale to Microsoft.', side: 'Crash reports are no longer uploaded to Microsoft (local Event Viewer still works).' },
+    zh: { title: 'Windows 错误报告服务 (WerSvc)', desc: '禁用崩溃报告上传，防止浏览器/VPN 崩溃时将含 IP、时区和区域的转储发给微软。', side: '不再向微软上传崩溃报告（本地事件查看器仍正常）。' }
+  },
+  input_speech_inking_telemetry: {
+    en: { title: 'Online Speech, Inking & Typing Telemetry', desc: 'Disables cloud collection of typed words, contacts, and voice snippets for input personalization.', side: 'Online voice dictation (Win+H) and cloud typing dictionary will stop.' },
+    zh: { title: '在线语音、墨迹与输入词典遥测', desc: '禁止向微软云上传输入文本、联系人和语音片段。', side: '在线听写 (Win+H) 和云端手写词库将停止工作。' }
+  },
+  spotlight_track_progs: {
+    en: { title: 'Windows Spotlight (MSN Lock Screen) & App Launch Tracking', desc: 'Disables Windows Spotlight regional lock-screen fetches and Start menu app launch tracking (Start_TrackProgs = 0).', side: 'Lock screen uses a static wallpaper; Start menu "Most used" list stops updating.' },
+    zh: { title: 'Windows 聚焦锁屏 (MSN) 与程序启动追踪', desc: '关闭锁屏后台按 IP 拉取地区资讯/壁纸，并停止追踪应用启动频率。', side: '锁屏将使用静态壁纸；开始菜单“最常用”列表不再更新。' }
+  },
+  device_metadata_network: {
+    en: { title: 'Block Internet Device Metadata Retrieval', desc: 'Prevents Windows from periodically sending hardware IDs to Microsoft to download device icons and metadata.', side: 'Devices & Printers uses standard Windows icons.' },
+    zh: { title: '禁止联网获取设备元数据', desc: '阻止 Windows 定期发送硬件 ID 给微软以拉取设备图标和元数据。', side: '“设备和打印机”将显示系统默认图标。' }
+  },
+  third_party_nvidia_office_telemetry: {
+    en: { title: 'NVIDIA (NvTelemetryContainer) & Microsoft Office Telemetry', desc: 'Disables NVIDIA driver telemetry container service and Microsoft Office diagnostic uploads.', side: 'Zero impact on GPU performance or Office apps.' },
+    zh: { title: 'NVIDIA 驱动与 Microsoft Office 遥测', desc: '禁用 NVIDIA 遥测服务 (NvTelemetryContainer) 及 Office 诊断日志上传。', side: '不影响显卡性能与 Office 正常使用。' }
+  },
+  etw_autologger_diagtrack: {
+    en: { title: 'Kernel ETW Telemetry Loggers (AutoLogger-Diagtrack & SQMLogger)', desc: 'Disables kernel-level ETW diagnostic trace recording that continues writing logs even when DiagTrack is stopped.', side: 'No side effects (reboot required to fully stop active ETW sessions).' },
+    zh: { title: '内核 ETW 遥测日志记录器 (AutoLogger / SQMLogger)', desc: '在内核层面关闭 ETW 诊断跟踪记录，防止停止 DiagTrack 后仍持续写入日志。', side: '无副作用（重启后完全生效）。' }
+  },
+  appcompat_inventory_ceip: {
+    en: { title: 'App Compatibility Inventory (AppCompat) & CEIP', desc: 'Disables Windows inventory collection of installed software (including VPN/AI tools) and Customer Experience Improvement Program.', side: 'No impact on running applications.' },
+    zh: { title: '应用兼容性清单收集 (AppCompat) 与 CEIP', desc: '关闭系统对已安装软件（含 VPN/AI 工具）的清单收集及客户体验改善计划。', side: '不影响任何程序正常运行。' }
+  },
+  defender_cloud_spynet: {
+    en: { title: 'Windows Defender Cloud Telemetry (SpyNet & Sample Upload)', desc: 'Disables automatic cloud metadata/file sample uploads to Microsoft Defender SpyNet.', side: 'Local real-time antivirus remains active; cloud lookup of brand-new threats is disabled.' },
+    zh: { title: 'Windows Defender 云遥测 (SpyNet 与样本上传)', desc: '关闭自动向微软云上传文件哈希与可疑样本。', side: '本地实时杀毒保持开启，仅关闭云端查杀和样本上报。' }
+  },
+  scheduled_tasks_location_telemetry: {
+    en: { title: 'Scheduled Tasks: Location, Maps & CEIP', desc: 'Disables background Task Scheduler jobs for Location Notifications, Maps updates, Compatibility Appraiser, and CEIP Consolidator.', side: 'Offline maps and compatibility reports will not run on schedule.' },
+    zh: { title: '计划任务：定位通知、地图与 CEIP 遥测', desc: '禁用定位通知、地图更新、兼容性评估器与 CEIP 汇总等后台计划任务。', side: '离线地图和兼容性报告不再定时运行。' }
+  },
+  chrome_geo_webrtc: {
+    en: { title: 'Google Chrome: Block Geolocation, WebRTC UDP Leak & Telemetry', desc: 'Enforces Chrome Enterprise policies to block Geolocation API, restrict WebRTC to proxied routes, and disable metrics/DNS prediction.', side: 'Maps sites in Chrome cannot auto-locate you; Settings will show "Managed by your organization". Restart Chrome.' },
+    zh: { title: 'Google Chrome：禁用定位、WebRTC UDP 泄露与遥测', desc: '通过 Chrome 企业策略全局禁止网站请求定位、限制 WebRTC 仅走代理并关闭统计与 DNS 预加载。', side: 'Chrome 中地图无法自动定位，设置页显示“由组织管理”。需重启 Chrome。' }
+  },
+  chrome_privacy_sandbox: {
+    en: { title: 'Google Chrome: Disable Privacy Sandbox (Topics API)', desc: 'Disables Google Privacy Sandbox ad topics profiling and ad measurement via Chrome policy.', side: 'No negative impact.' },
+    zh: { title: 'Google Chrome：禁用 Privacy Sandbox 广告追踪', desc: '通过策略关闭 Chrome 内置的 Topics API 兴趣画像与广告衡量。', side: '无副作用。' }
+  },
+  edge_geolocation_webrtc: {
+    en: { title: 'Microsoft Edge: Block Geolocation, WebRTC UDP Leak & Diagnostics', desc: 'Blocks Geolocation API, disables Edge diagnostics, and restricts WebRTC non-proxied UDP in Microsoft Edge.', side: 'Sites in Edge cannot auto-locate you; WebRTC calls route via proxy/VPN.' },
+    zh: { title: 'Microsoft Edge：禁用定位、WebRTC 泄露与诊断', desc: '禁止 Edge 网站获取定位、关闭诊断上报并阻止 WebRTC 非代理 UDP 泄露。', side: 'Edge 中网站无法自动定位；WebRTC 仅走代理路由。' }
+  },
+  edge_background_startup_boost: {
+    en: { title: 'Microsoft Edge / WebView2: Disable Background & Startup Boost', desc: 'Stops Edge from running hidden background processes and network connections after all windows are closed.', side: 'Edge launches a fraction of a second slower, with no background footprint.' },
+    zh: { title: 'Microsoft Edge / WebView2：禁止后台运行与启动增强', desc: '关闭 Edge 启动增强和后台模式，防止关闭窗口后仍保持隐蔽进程和网络连接。', side: '冷启动略慢零点几秒，不再后台驻留。' }
+  },
+  brave_geo_webrtc: {
+    en: { title: 'Brave Browser: Block Geolocation & WebRTC UDP Leak', desc: 'Enforces Brave policy to disable Geolocation API and block WebRTC non-proxied UDP IP leaks.', side: 'Sites in Brave cannot auto-locate you. Restart Brave after enabling.' },
+    zh: { title: 'Brave 浏览器：禁用定位与 WebRTC UDP 泄露', desc: '通过 Brave 策略强制关闭定位 API 并阻止 WebRTC 泄露真实 IP。', side: 'Brave 中网站无法自动定位，需重启浏览器生效。' }
+  },
+  browsers_disable_quic: {
+    en: { title: 'Disable QUIC / HTTP3 (UDP 443) in Chrome, Edge & Brave', desc: 'Forces Chromium browsers to use TCP HTTPS instead of UDP QUIC, preventing UDP proxy bypasses and routing glitches on Claude/ChatGPT.', side: 'Browsers use standard HTTPS over TCP (more stable behind proxies/VPNs).' },
+    zh: { title: '在 Chrome / Edge / Brave 中禁用 QUIC (UDP 443)', desc: '强制浏览器仅使用 TCP HTTPS，防止 UDP QUIC 绕过 TCP 代理导致真实 IP 泄露或分流异常。', side: '使用标准 TCP HTTPS，代理环境下更稳定。' }
+  },
+  firefox_geo_telemetry: {
+    en: { title: 'Mozilla Firefox: Block Geolocation Requests & Telemetry', desc: 'Uses official Mozilla policies to block location prompts (BlockNewRequests = 1) and disable Firefox telemetry/studies.', side: 'Sites in Firefox will not prompt for location. Restart Firefox.' },
+    zh: { title: 'Mozilla Firefox：阻止定位请求与遥测', desc: '通过官方策略阻止新网站请求定位并关闭 Mozilla 遥测与研究实验。', side: 'Firefox 不再弹出定位请求，需重启生效。' }
+  },
+  wlansvc_ethernet_only: {
+    en: { title: 'WLAN AutoConfig Service (WlanSvc) — ETHERNET ONLY!', desc: 'Completely disables WlanSvc so no Electron/Win32 app can scan nearby Wi-Fi BSSIDs via Native Wi-Fi API.', side: '⚠️ WARNING: Wi-Fi will completely stop working! Enable ONLY on wired Ethernet PCs.' },
+    zh: { title: 'Wi-Fi 自动配置服务 (WlanSvc) — 仅限有线网使用！', desc: '彻底禁用 WlanSvc，杜绝任何桌面程序绕过 lfsvc 直接扫描周边 Wi-Fi BSSID。', side: '⚠️ 警告：Wi-Fi 将完全不可用！仅在插网线 (Ethernet) 时开启。' }
+  },
+  wifi_sense_hotspots: {
+    en: { title: 'Disable Wi-Fi Sense & Hotspot Reporting', desc: 'Stops Windows from reporting nearby Wi-Fi access points to Microsoft and auto-connecting to open hotspots.', side: 'No noticeable side effects; manual Wi-Fi connections work normally.' },
+    zh: { title: '禁用 Wi-Fi 感知与热点上报', desc: '禁止向微软上报周边 Wi-Fi 接入点信息及自动连接开放热点。', side: '无明显副作用，手动连接 Wi-Fi 正常。' }
+  },
+  windows_doh_enforce: {
+    en: { title: 'Encrypted DNS-over-HTTPS (DoH) in Windows 11, Chrome & Edge', desc: 'Enables automatic encrypted DoH in Windows 11 (EnableAutoDoh = 2) and Chrome/Edge to prevent ISP UDP-53 DNS hijacking.', side: 'Works automatically with DoH-capable DNS servers (1.1.1.1, 9.9.9.9, 8.8.8.8).' },
+    zh: { title: '在 Windows 11、Chrome 和 Edge 中启用加密 DoH', desc: '开启系统级自动 DNS-over-HTTPS 及浏览器 DoH，防止运营商劫持明文 UDP 53 DNS。', side: '自动适配支持 DoH 的 DNS 服务器，不影响局域网。' }
+  },
+  smhnr_dns_leak: {
+    en: { title: 'Disable Smart Multi-Homed Name Resolution (Primary Win11 DNS Leak)', desc: 'Prevents Windows 11 from sending DNS queries simultaneously to ALL adapters (including your real ISP DNS) while VPN is active.', side: 'No negative impact — DNS strictly follows your primary VPN interface.' },
+    zh: { title: '禁用智能多宿主名称解析 (SMHNR — Win11 主要 DNS 泄露源)', desc: '阻止 Windows 11 在开启 VPN 时仍并行向所有网卡（含本地运营商 DNS）发送 DNS 查询。', side: '无负面影响，DNS 将严格走主 VPN 网卡。' }
+  },
+  wpad_disable: {
+    en: { title: 'Disable WPAD (Web Proxy Auto-Discovery)', desc: 'Stops Windows from broadcasting proxy discovery queries on your local ISP/LAN network.', side: 'No effect on home internet or VPNs (only used in rare corporate auto-proxy networks).' },
+    zh: { title: '禁用 WPAD（自动代理发现）', desc: '关闭本地网络中的代理自动发现广播，避免暴露网络配置。', side: '不影响家庭网络和 VPN。' }
+  },
+  ipv6_full_disable: {
+    en: { title: 'Fully Disable IPv6 on All Interfaces (Prevent IPv6 Leaks)', desc: 'Sets DisabledComponents = 255 (0xFF) to eliminate dual-stack IPv6 leaks outside IPv4-only VPNs/proxies.', side: 'Requires reboot. Disables IPv6 (IPv4 internet works normally).' },
+    zh: { title: '全局彻底禁用 IPv6（防止双栈泄露）', desc: '设置 DisabledComponents = 255，杜绝浏览器和 CLI 工具通过 IPv6 绕过 IPv4 VPN。', side: '需重启电脑生效，IPv4 网络完全正常。' }
+  },
+  firewall_block_udp_ntp: {
+    en: { title: 'Block Outbound UDP NTP (Port 123) in Windows Firewall', desc: 'Creates a Windows Firewall rule blocking direct outbound UDP 123 (NTP) so CLI/AI apps cannot bypass proxies to verify real timezone via NTP.', side: 'Automatic Windows clock NTP sync pauses while enabled.' },
+    zh: { title: '在 Windows 防火墙拦截出站 UDP NTP (123 端口)', desc: '阻止 CLI/AI 程序绕过代理直连 NTP 服务器校验真实时区。', side: '启用期间系统自动网络对时将暂停。' }
+  },
+  teredo_disable: {
+    en: { title: 'Disable IPv6 Teredo Tunneling', desc: 'Disables legacy IPv6-over-IPv4 Teredo tunneling, a classic real-IP leak vector outside VPNs.', side: 'May affect multiplayer in legacy Xbox Live games using Teredo.' },
+    zh: { title: '禁用 IPv6 Teredo 隧道', desc: '关闭可能绕过 VPN 暴露真实 IP 的旧版 Teredo 隧道协议。', side: '可能影响依赖 Teredo 的旧版 Xbox Live 联机。' }
+  },
+  mdns_llmnr_disable: {
+    en: { title: 'Disable LLMNR & mDNS (Local Broadcast Name Leaks)', desc: 'Disables multicast name resolution protocols that can leak queries and computer hostname to the local LAN.', side: 'Local .local device discovery on home networks may not work.' },
+    zh: { title: '禁用 LLMNR 与 mDNS（局域网广播泄露）', desc: '关闭可能绕过 VPN 向局域网广播主机名和查询的组播协议。', side: '家庭局域网内短名称 (.local) 发现可能不可用。' }
+  },
+  delivery_optimization: {
+    en: { title: 'Disable Windows Update P2P (Delivery Optimization)', desc: 'Stops Windows from sharing update chunks with internet/LAN peers, preventing IP and subnet exposure.', side: 'Windows Updates download directly from Microsoft over HTTP.' },
+    zh: { title: '禁用 Windows 更新 P2P 分发 (Delivery Optimization)', desc: '禁止系统与其他电脑 P2P 互传更新分片，避免暴露 IP 与子网。', side: '更新将直接从微软服务器下载。' }
+  },
+  ncsi_active_probing: {
+    en: { title: 'Disable NCSI Active Probing (msftconnecttest.com)', desc: 'Stops Windows from pinging Microsoft connectivity servers on every network change, revealing external IP and connection timing.', side: 'Tray network icon may occasionally show "No Internet" even when online.' },
+    zh: { title: '禁用 NCSI 主动联网探测 (msftconnecttest.com)', desc: '阻止系统在每次切网时向微软服务器发包暴露当前外网 IP。', side: '任务栏网络图标偶尔可能误报“无网络”，实际联网正常。' }
+  },
+  hosts_location_endpoints: {
+    en: { title: 'Block Microsoft Geolocation Servers in Hosts File', desc: 'Maps official Microsoft location endpoints (inference.location.live.net, location.live.net, etc.) to 0.0.0.0 so BSSIDs can never be sent.', side: 'Blocks all network calls to Microsoft Location API system-wide.' },
+    zh: { title: '在 Hosts 中屏蔽微软地理定位服务器', desc: '将 location.live.net、inference.location.live.net 等官方定位域名指向 0.0.0.0，彻底阻断 BSSID 上报。', side: '全局阻断所有程序访问微软定位 API。' }
+  },
+  hosts_telemetry_endpoints: {
+    en: { title: 'Block Core Microsoft Telemetry Domains in Hosts File', desc: 'Blocks vortex.data.microsoft.com, telecommand.telemetry.microsoft.com, settings-win.data.microsoft.com, and other telemetry hosts.', side: 'May affect Windows Insider and Feedback Hub.' },
+    zh: { title: '在 Hosts 中屏蔽微软核心遥测域名', desc: '屏蔽 vortex.data.microsoft.com、telecommand.telemetry.microsoft.com 等核心遥测节点。', side: '可能影响 Windows Insider 和反馈中心。' }
+  }
+};
+
+let currentLang = localStorage.getItem('geoguard_lang') || 'en';
+if (!UI_STRINGS[currentLang]) currentLang = 'en';
+
+function getLang() {
+  return currentLang;
+}
+
+function t(key, vars = null) {
+  const dict = UI_STRINGS[currentLang] || UI_STRINGS.en;
+  let str = dict[key] ?? UI_STRINGS.en[key] ?? key;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+    }
+  }
+  return str;
+}
+
+function tCat(cat) {
+  if (currentLang === 'ru') return cat.name;
+  return (CAT_NAMES[cat.id] && CAT_NAMES[cat.id][currentLang]) || cat.name;
+}
+
+function tRule(rule) {
+  if (currentLang === 'ru') {
+    return { title: rule.title, description: rule.description, sideEffects: rule.sideEffects };
+  }
+  const tr = RULE_I18N[rule.id] && RULE_I18N[rule.id][currentLang];
+  if (!tr) return { title: rule.title, description: rule.description, sideEffects: rule.sideEffects };
+  return { title: tr.title, description: tr.desc, sideEffects: tr.side };
+}
+
+function applyStaticI18n() {
+  document.documentElement.lang = currentLang;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key) el.textContent = t(key);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (key) el.placeholder = t(key);
+  });
+  document.querySelectorAll('[data-i18n-tip]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-tip');
+    if (key) el.setAttribute('data-tip', t(key));
+  });
+  document.querySelectorAll('.lang-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.lang === currentLang);
+  });
+}
+
+function setLang(lang) {
+  if (!UI_STRINGS[lang]) return;
+  currentLang = lang;
+  localStorage.setItem('geoguard_lang', lang);
+  applyStaticI18n();
+  if (typeof window.onGeoGuardLangChange === 'function') {
+    window.onGeoGuardLangChange();
+  }
+}
+
+window.GeoI18n = { getLang, setLang, t, tCat, tRule, applyStaticI18n };
+})();

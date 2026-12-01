@@ -1,0 +1,79 @@
+# 🛡️ GeoGuard Anti-AI (v1.0.0)
+
+**Zero-dependency local Windows 10 / 11 privacy & geolocation leak auditor** — built with pure **Node.js + PowerShell** and a dark web UI.
+
+GeoGuard Anti-AI brings together well-known Windows privacy hardening rules into one visual dashboard with risk levels, clear explanations, side-effect warnings, automatic state backups, one-click rollback, and live IP/DNS/WebRTC diagnostics.
+
+---
+
+## ✨ Features
+
+- **51 Privacy & Leak Rules** across **System & Apps**, **Browsers**, and **Network & Leaks**:
+  - Windows Location Service (`lfsvc`), Sensors, `ConsentStore`, `LfSvc\Cache` cleaner, Auto Timezone, Find My Device
+  - Windows Recall, Copilot, Widgets / News & Interests (`TaskbarDa` on Win 11, `EnableFeeds` on Win 10), Clipboard Cloud Sync
+  - Telemetry (`DiagTrack`, `dmwappushservice`, `AllowTelemetry`), ETW AutoLoggers, AppCompat/CEIP, Scheduled Tasks, `hosts` blocking
+  - Browser Policies (Chrome, Edge, Brave, Firefox — auto-filtered to only browsers installed on your PC): Geolocation, WebRTC UDP, Privacy Sandbox, QUIC/HTTP3
+  - Network Hardening: SMHNR (`DisableSmartNameResolution`), DoH, Teredo (`DisabledComponents` bitmask), IPv6, mDNS/LLMNR, WPAD, NCSI, Wi-Fi Sense, `WlanSvc` (Ethernet-only with confirmation), Firewall outbound UDP 123 (NTP)
+- **OS Side-Channel Fingerprint & AI Audit:**
+  - Inspects `LocaleName`, Windows Country + Currency mismatch/restricted checks, `Device setup region`, Keyboard Layouts, Proxy visibility, and `MachineGuid`
+  - Detects installed/running AI & Desktop apps (Claude, ChatGPT/Codex, Google Antigravity/Gemini CLI, Grok Desktop, Cursor / Grok Build, Windsurf, Perplexity, Copilot, Ollama) and runs AI-agent supply-chain & hygiene checks
+- **IP & Routes Check (Read-Only):**
+  - 31-service split-tunneling & availability check (AI APIs, Social, Cloudflare edge nodes)
+  - 3-round live DNS resolver leak check (`whoami.akamai.net`), IPv4/IPv6 dual-stack check, WebRTC Multi-STUN UDP check, browser language vs exit IP mismatch
+  - Deep IP Inspector: multi-source geo comparison, 12 DNSBL blacklists, RIPE Stat BGP/RPKI, RDAP/WHOIS, open port scan, and regional map
+- **Photo EXIF GPS Scanner:**
+  - Zero-dependency JPEG EXIF GPS scanner supporting file browse (`📂 Browse...`) and folder/file paths
+- **Safety & Portability:**
+  - Automatic backup to `backups/original-state.json` before any change + one-click **Restore All**
+  - Batch selection checkboxes + floating action bar + standalone `.ps1` export
+  - Multilanguage UI (**English**, **Русский**, **中文**) with first-launch language picker
+  - Anonymized Debug Report export in **About** (strips usernames, PC name, IPs, MACs, and GUIDs)
+
+---
+
+## 🚀 Quick Start
+
+### Option 1: Portable `.exe` (Recommended for end users)
+1. Download `GeoGuard-Anti-AI.exe` from **Releases**.
+2. Run it (accept the Administrator UAC prompt for system-wide rules).
+3. No Node.js installation required!
+
+### Option 2: Run from Source
+Requires **Node.js 20+** (tested on Node.js `v24.22.1`) on Windows 10 / 11:
+
+```bat
+GeoGuard-Admin.bat
+```
+Or manually:
+```bash
+node server.js
+```
+Then open `http://127.0.0.1:3847`.
+
+### Build Portable `.exe` Yourself
+```bash
+npm run build:exe
+```
+Outputs `dist/GeoGuard-Anti-AI.exe` using Node.js Single Executable Application (SEA) + `resedit-cli` + `postject`.
+
+---
+
+## 🙏 Credits & Analyzed Open-Source Sources
+
+GeoGuard Anti-AI builds upon public research, registry documentation, and privacy rules from the following community projects:
+
+- [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) — Telemetry, Recall, Copilot, Widgets, and sensor policies
+- [ChrisTitusTech/winutil](https://github.com/ChrisTitusTech/winutil) — `LocationAndSensors`, `DiagTrack`, and scheduled tasks
+- [farag2/Sophia-Script-for-Windows](https://github.com/farag2/Sophia-Script-for-Windows) — Privacy hardening, `ConsentStore`, and rollback patterns
+- [undergroundwires/privacy.sexy](https://github.com/undergroundwires/privacy.sexy) — Modular registry keys and side-effect documentation
+- [hellzerg/optimizer](https://github.com/hellzerg/optimizer) — Wi-Fi Sense, Teredo, NCSI, and network leak rules
+- [builtbybel/Bloatynosy](https://github.com/builtbybel/Bloatynosy) — Policy-based Windows privacy auditing
+- [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) — Telemetry and location domain blocklists
+- [crazy-max/WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker) — Windows telemetry traffic analysis
+- [Net.Coffee (ip.net.coffee)](https://ip.net.coffee/) — Inspiration for AI IP purity, split-tunneling, 12 DNSBLs, BGP/RPKI, and leak diagnostics
+
+---
+
+## 📄 License
+
+MIT — see [LICENSE](LICENSE).

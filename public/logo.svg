@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f294a"/>
+      <stop offset="100%" stop-color="#071120"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Crisp dark-blue rounded tile -->
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#bg)" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="3"/>
+
+  <!-- Bold high-contrast radar ring & 4 cardinal ticks -->
+  <circle cx="64" cy="64" r="40" stroke="url(#ring)" stroke-width="7.5"/>
+  <line x1="64" y1="10" x2="64" y2="26" stroke="#7dd3fc" stroke-width="8" stroke-linecap="round"/>
+  <line x1="64" y1="102" x2="64" y2="118" stroke="#34d399" stroke-width="8" stroke-linecap="round"/>
+  <line x1="10" y1="64" x2="26" y2="64" stroke="#7dd3fc" stroke-width="8" stroke-linecap="round"/>
+  <line x1="102" y1="64" x2="118" y2="64" stroke="#34d399" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- Solid high-contrast white Geo Pin -->
+  <path d="M64 34C50.7 34 40 44.7 40 58C40 74.5 64 96 64 96C64 96 88 74.5 88 58C88 44.7 77.3 34 64 34Z" fill="#f8fafc"/>
+  <circle cx="64" cy="57" r="9.5" fill="#0b1a30"/>
+
+  <!-- Bold diagonal block slash with crisp cutout -->
+  <line x1="28" y1="100" x2="100" y2="28" stroke="#091528" stroke-width="17" stroke-linecap="round"/>
+  <line x1="28" y1="100" x2="100" y2="28" stroke="#34d399" stroke-width="9.5" stroke-linecap="round"/>
+</svg>

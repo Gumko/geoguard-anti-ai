@@ -1,0 +1,218 @@
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const ROOT = __dirname;
+const DIST = path.join(ROOT, 'dist');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+
+if (!fs.existsSync(DIST)) {
+  fs.mkdirSync(DIST, { recursive: true });
+}
+
+// 1. Bundle zero-dependency CommonJS modules into a single file for Node.js SEA
+const moduleFiles = ['./rules', './engine', './scanners'];
+const wrappedModules = moduleFiles.map((id) => {
+  const filePath = path.join(ROOT, id.replace('./', '') + '.js');
+  const code = fs.readFileSync(filePath, 'utf8');
+  return `${JSON.stringify(id)}: function(require, module, exports, __filename, __dirname) {\n${code}\n}`;
+}).join(',\n');
+
+const entryCode = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+
+const bundle = `
+(function() {
+  const __nativeRequire = require;
+  const __factories = {
+${wrappedModules}
+  };
+  const __cache = {};
+  function __localRequire(id) {
+    if (Object.prototype.hasOwnProperty.call(__factories, id)) {
+      if (!__cache[id]) {
+        const mod = { exports: {} };
+        __cache[id] = mod;
+        __factories[id](__localRequire, mod, mod.exports, __filename, __dirname);
+      }
+      return __cache[id].exports;
+    }
+    return __nativeRequire(id);
+  }
+  ${entryCode.replace(/\brequire\(/g, '__localRequire(')}
+})();
+`;
+
+const bundlePath = path.join(DIST, 'geoguard-bundle.cjs');
+fs.writeFileSync(bundlePath, bundle, 'utf8');
+
+// 2. Collect all public/* assets for SEA
+const assets = {};
+function walkPublic(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkPublic(full);
+    } else {
+      const rel = path.relative(ROOT, full).replace(/\\/g, '/');
+      assets[rel] = rel;
+    }
+  }
+}
+walkPublic(PUBLIC_DIR);
+
+const seaConfigPath = path.join(DIST, 'sea-config.json');
+const blobPath = path.join(DIST, 'sea-prep.blob');
+fs.writeFileSync(
+  seaConfigPath,
+  JSON.stringify(
+    {
+      main: 'dist/geoguard-bundle.cjs',
+      output: 'dist/sea-prep.blob',
+      disableExperimentalSEAWarning: true,
+      useSnapshot: false,
+      useCodeCache: false,
+      assets
+    },
+    null,
+    2
+  ),
+  'utf8'
+);
+
+console.log('1/3 Generating SEA blob...');
+execFileSync(process.execPath, ['--experimental-sea-config', seaConfigPath], {
+  cwd: ROOT,
+  stdio: 'inherit'
+});
+
+const exePath = path.join(DIST, 'GeoGuard-Anti-AI.exe');
+console.log('2/4 Copying Node.js runtime and embedding custom icon...');
+fs.copyFileSync(process.execPath, exePath);
+
+// Render public/logo.svg -> 256x256 PNG -> ICO using Edge headless
+const edgeCandidates = [
+  path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+  path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe')
+];
+const edgePath = edgeCandidates.find((p) => fs.existsSync(p));
+const logoIcoPath = path.join(DIST, 'logo-app.ico');
+if (edgePath) {
+  const sizes = [16, 32, 48, 256];
+  const svgB64 = fs.readFileSync(path.join(PUBLIC_DIR, 'logo.svg')).toString('base64');
+  const pngBuffers = [];
+
+  for (const sz of sizes) {
+    const logoHtmlPath = path.join(DIST, `logo-render-${sz}.html`);
+    const logoPngPath = path.join(DIST, `logo-${sz}.png`);
+    fs.writeFileSync(
+      logoHtmlPath,
+      `<!DOCTYPE html><html><body style="margin:0;padding:0;width:${sz}px;height:${sz}px;overflow:hidden;background:transparent;"><img src="data:image/svg+xml;base64,${svgB64}" width="${sz}" height="${sz}" style="display:block;" /></body></html>`,
+      'utf8'
+    );
+    execFileSync(
+      edgePath,
+      [
+        '--headless',
+        '--disable-gpu',
+        '--hide-scrollbars',
+        '--force-device-scale-factor=1',
+        '--default-background-color=00000000',
+        `--window-size=${sz},${sz}`,
+        `--screenshot=${logoPngPath}`,
+        `file:///${logoHtmlPath.replace(/\\/g, '/')}`
+      ],
+      { cwd: ROOT, stdio: 'ignore' }
+    );
+    if (fs.existsSync(logoPngPath)) {
+      pngBuffers.push({ sz, buf: fs.readFileSync(logoPngPath) });
+    }
+    try { fs.unlinkSync(logoHtmlPath); } catch (_) {}
+    try { fs.unlinkSync(logoPngPath); } catch (_) {}
+  }
+
+  if (pngBuffers.length > 0) {
+    console.log(`   Rendered icon PNG sizes: ${pngBuffers.map((p) => `${p.sz}x${p.sz}`).join(', ')}`);
+    const header = Buffer.alloc(6);
+    header.writeUInt16LE(0, 0); // Reserved
+    header.writeUInt16LE(1, 2); // Type: ICO
+    header.writeUInt16LE(pngBuffers.length, 4);
+
+    let offset = 6 + pngBuffers.length * 16;
+    const entries = [];
+    for (const item of pngBuffers) {
+      const entry = Buffer.alloc(16);
+      entry.writeUInt8(item.sz >= 256 ? 0 : item.sz, 0);
+      entry.writeUInt8(item.sz >= 256 ? 0 : item.sz, 1);
+      entry.writeUInt8(0, 2);
+      entry.writeUInt8(0, 3);
+      entry.writeUInt16LE(1, 4);
+      entry.writeUInt16LE(32, 6);
+      entry.writeUInt32LE(item.buf.length, 8);
+      entry.writeUInt32LE(offset, 12);
+      offset += item.buf.length;
+      entries.push(entry);
+    }
+    fs.writeFileSync(logoIcoPath, Buffer.concat([header, ...entries, ...pngBuffers.map((p) => p.buf)]));
+  }
+}
+
+if (fs.existsSync(logoIcoPath)) {
+  console.log('3/4 Applying custom icon & version metadata with resedit-cli...');
+  execFileSync(
+    'cmd.exe',
+    [
+      '/c',
+      'npx.cmd',
+      '--yes',
+      'resedit-cli',
+      '--in', exePath,
+      '--out', exePath,
+      '--ignore-signed',
+      '--delete-allicon',
+      '--icon', `1,${logoIcoPath}`,
+      '--product-name', 'GeoGuard Anti-AI',
+      '--file-description', 'GeoGuard Anti-AI',
+      '--product-version', '1.0.0.0',
+      '--file-version', '1.0.0.0',
+      '--original-filename', 'GeoGuard-Anti-AI.exe'
+    ],
+    { cwd: ROOT, stdio: 'inherit' }
+  );
+}
+
+console.log('4/4 Injecting SEA blob with postject...');
+execFileSync(
+  'cmd.exe',
+  [
+    '/c',
+    'npx.cmd',
+    '--yes',
+    'postject',
+    exePath,
+    'NODE_SEA_BLOB',
+    blobPath,
+    '--sentinel-fuse',
+    'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2',
+    '--overwrite'
+  ],
+  {
+    cwd: ROOT,
+    stdio: 'inherit'
+  }
+);
+
+const sizeMb = (fs.statSync(exePath).size / (1024 * 1024)).toFixed(1);
+
+// Flip PE Subsystem from CUI (3) -> GUI (2) so no console/cmd window appears!
+const exeBuf = fs.readFileSync(exePath);
+const peOffset = exeBuf.readUInt32LE(0x3c);
+if (exeBuf.toString('ascii', peOffset, peOffset + 4) === 'PE\0\0') {
+  const subOffset = peOffset + 24 + 68;
+  if (exeBuf.readUInt16LE(subOffset) === 3) {
+    exeBuf.writeUInt16LE(2, subOffset);
+    fs.writeFileSync(exePath, exeBuf);
+    console.log('   PE Subsystem set to Windows GUI (no console window)');
+  }
+}
+
+console.log(`\nDone! Portable executable created: ${exePath} (${sizeMb} MB)`);
