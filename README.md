@@ -169,6 +169,11 @@ Contributions, new privacy rules, and bug reports are welcome!
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md)
 - Open a [Bug Report](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=bug_report.yml) or [Feature Request](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=feature_request.yml)
 
+### 🐞 Found a Bug? Attach an Anonymized Debug Report
+1. Click **ℹ️ About** in the top-right corner of the GeoGuard Anti-AI window.
+2. Click **🐞 Export Debug Report (No Private Data)** — your browser saves `geoguard-debug-YYYY-MM-DD.json` to your **Downloads** folder.
+3. Attach that JSON file to a [Bug Report](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=bug_report.yml). All personal data (IPv4/IPv6, username, PC name, MAC, and `MachineGuid`) is stripped automatically before saving.
+
 > If **GeoGuard Anti-AI** helped protect your privacy or fix a VPN leak, consider giving the repository a ⭐ — it helps others discover the project!
 
 ---

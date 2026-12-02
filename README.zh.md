@@ -168,6 +168,11 @@ flowchart LR
 - 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md) 与 [行为准则](CODE_OF_CONDUCT.md)
 - 提交 [Bug 报告](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=bug_report.yml) 或 [功能建议](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=feature_request.yml)
 
+### 🐞 遇到报错？请附上脱敏调试报告
+1. 点击 GeoGuard Anti-AI 窗口右上角的 **ℹ️ 关于 (About)** 按钮。
+2. 点击 **🐞 导出调试报告（不含隐私数据）**，浏览器会将 `geoguard-debug-YYYY-MM-DD.json` 保存到您的 **下载 (`Downloads`)** 文件夹。
+3. 在提交 [Bug 报告](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=bug_report.yml) 时附上该 JSON 文件（保存前会自动剔除 IPv4/IPv6、用户名、电脑名、MAC 与 `MachineGuid`）。
+
 > 如果 **GeoGuard Anti-AI** 帮您保护了隐私或排查出 VPN 泄露，欢迎点亮右上角 ⭐ 支持一下！
 
 ---

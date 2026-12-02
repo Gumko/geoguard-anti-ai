@@ -168,6 +168,11 @@ flowchart LR
 - Правила оформления PR: [CONTRIBUTING.md](CONTRIBUTING.md) и [Code of Conduct](CODE_OF_CONDUCT.md)
 - Создать [Bug Report](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=bug_report.yml) или [Feature Request](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=feature_request.yml)
 
+### 🐞 Столкнулись с ошибкой? Приложите обезличенный Debug-отчёт
+1. Нажмите кнопку **ℹ️ О программе** в правом верхнем углу окна GeoGuard Anti-AI.
+2. Нажмите **🐞 Экспорт Debug-отчёта (без личных данных)** — файл `geoguard-debug-ГГГГ-ММ-ДД.json` сохранится в вашу папку **Загрузки (`Downloads`)**.
+3. Прикрепите этот файл к новому [Bug Report](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=bug_report.yml). Все личные данные (IPv4/IPv6, имя пользователя, имя ПК, MAC и `MachineGuid`) автоматически вырезаются перед сохранением.
+
 > Если **GeoGuard Anti-AI** помог защитить вашу приватность или найти утечку VPN, поставьте репозиторию ⭐ — это помогает проекту развиваться!
 
 ---
