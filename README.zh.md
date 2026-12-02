@@ -2,7 +2,7 @@
 
 [English](README.md) | [Русский](README.ru.md) | **简体中文**
 
-[![Release](https://img.shields.io/github/v/release/RadaGum/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/RadaGum/geoguard-anti-ai/releases/latest)
+[![Release](https://img.shields.io/github/v/release/Gumko/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/Gumko/geoguard-anti-ai/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.zh.md)
 [![Zero Deps](https://img.shields.io/badge/Runtime%20Deps-Zero-a855f7?style=flat-square)](package.json)
@@ -45,7 +45,7 @@ GeoGuard Anti-AI 将社区验证的 Windows 隐私加固规则整合到一个直
 ## 🚀 快速开始
 
 ### 方式一：便携版 `.exe`（推荐）
-1. 在 [**Releases**](https://github.com/RadaGum/geoguard-anti-ai/releases/latest) 页面下载 `GeoGuard-Anti-AI.exe`。
+1. 在 [**Releases**](https://github.com/Gumko/geoguard-anti-ai/releases/latest) 页面下载 `GeoGuard-Anti-AI.exe`。
 2. 双击运行（建议允许管理员 UAC 权限以修改系统与网络策略）。
 3. 无需安装 Node.js！
 
@@ -112,6 +112,7 @@ flowchart LR
 | 审计项目 | 状态 | 详情 |
 | :--- | :--- | :--- |
 | **Microsoft Defender (`MpCmdRun.exe`)** | ✅ **未发现威胁 (0)** | 对 `dist/GeoGuard-Anti-AI.exe` 执行全量扫描 |
+| **VirusTotal (70+ 杀毒引擎)** | 🔍 **[在 VirusTotal 查看 SHA-256 报告](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | 通过 SHA-256 核验 70+ 主流杀毒引擎检测结果 |
 | **第三方运行时依赖** | ✅ **零依赖 (`{}`)** | 仅使用 Node.js 内置模块与 Windows 原生 `powershell.exe` |
 | **源代码透明度** | ✅ **100% 开源可读** | 无混淆、无加壳、无隐蔽自启动行为 |
 | **SHA-256 (`GeoGuard-Anti-AI.exe`)** | 已校验 | `8276D780CA33180B6090C640A0E188B62754B1333BC10F299C6055FA43994474` |
@@ -122,7 +123,7 @@ flowchart LR
 
 ## ⭐ Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=RadaGum/geoguard-anti-ai&type=Date)](https://www.star-history.com/#RadaGum/geoguard-anti-ai&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=Gumko/geoguard-anti-ai&type=Date)](https://www.star-history.com/#Gumko/geoguard-anti-ai&Date)
 
 ---
 

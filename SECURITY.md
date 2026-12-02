@@ -7,6 +7,8 @@
 | Check | Result | Details |
 | :--- | :--- | :--- |
 | **Microsoft Defender (`MpCmdRun.exe`)** | ✅ **0 threats found** | Scanned `dist/GeoGuard-Anti-AI.exe` (`ScanType 3`) |
+| **VirusTotal (70+ AV engines)** | 🔍 **[Check SHA-256 on VirusTotal](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | Upload `GeoGuard-Anti-AI.exe` or inspect hash directly |
+| **Sandbox / Behavioral Check** | 🔍 **[Hybrid Analysis](https://www.hybrid-analysis.com/)** | No persistence, no drivers, no hidden network calls |
 | **Runtime Dependencies (`package.json`)** | ✅ **0 external packages** | Pure Node.js built-in modules + `powershell.exe` |
 | **Source Code Transparency** | ✅ **6 readable `.js` files** | No minification, no obfuscation, no packed payloads |
 | **Telemetry / Analytics** | ✅ **None** | Localhost HTTP server bound strictly to `127.0.0.1` |

@@ -2,7 +2,7 @@
 
 [English](README.md) | **Русский** | [简体中文](README.zh.md)
 
-[![Release](https://img.shields.io/github/v/release/RadaGum/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/RadaGum/geoguard-anti-ai/releases/latest)
+[![Release](https://img.shields.io/github/v/release/Gumko/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/Gumko/geoguard-anti-ai/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.ru.md)
 [![Zero Deps](https://img.shields.io/badge/Runtime%20Deps-Zero-a855f7?style=flat-square)](package.json)
@@ -45,7 +45,7 @@ GeoGuard Anti-AI объединяет проверенные правила пр
 ## 🚀 Быстрый старт
 
 ### Вариант 1: Portable `.exe` (рекомендуется)
-1. Скачайте `GeoGuard-Anti-AI.exe` из раздела [**Releases**](https://github.com/RadaGum/geoguard-anti-ai/releases/latest).
+1. Скачайте `GeoGuard-Anti-AI.exe` из раздела [**Releases**](https://github.com/Gumko/geoguard-anti-ai/releases/latest).
 2. Запустите файл (подтвердите запрос UAC для системных и сетевых настроек).
 3. Установка Node.js не требуется.
 
@@ -112,6 +112,7 @@ flowchart LR
 | Критерий | Статус | Детали |
 | :--- | :--- | :--- |
 | **Microsoft Defender (`MpCmdRun.exe`)** | ✅ **Угроз не найдено (0)** | Проверка `dist/GeoGuard-Anti-AI.exe` (`ScanType 3`) |
+| **VirusTotal (70+ антивирусов)** | 🔍 **[Проверить SHA-256 на VirusTotal](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | Проверка по 70+ движкам (Kaspersky, ESET, Bitdefender, Dr.Web и др.) |
 | **Внешние зависимости** | ✅ **Ноль (`{}`)** | Только встроенные модули Node.js и штатный `powershell.exe` |
 | **Исходный код** | ✅ **Полностью открыт** | Без обфускации, упаковщиков и скрытой автозагрузки |
 | **SHA-256 (`GeoGuard-Anti-AI.exe`)** | Проверено | `8276D780CA33180B6090C640A0E188B62754B1333BC10F299C6055FA43994474` |
@@ -122,7 +123,7 @@ flowchart LR
 
 ## ⭐ История звёзд
 
-[![Star History Chart](https://api.star-history.com/svg?repos=RadaGum/geoguard-anti-ai&type=Date)](https://www.star-history.com/#RadaGum/geoguard-anti-ai&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=Gumko/geoguard-anti-ai&type=Date)](https://www.star-history.com/#Gumko/geoguard-anti-ai&Date)
 
 ---
 
