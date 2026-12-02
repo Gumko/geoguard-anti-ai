@@ -10,21 +10,47 @@
 [![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
 
 <p>
+  <a href="#-%D0%B1%D1%8B%D1%81%D1%82%D1%80%D1%8B%D0%B9-%D1%81%D1%82%D0%B0%D1%80%D1%82-%D0%B7%D0%B0-30-%D1%81%D0%B5%D0%BA%D1%83%D0%BD%D0%B4">Быстрый старт</a> •
   <a href="#-%D0%B2%D0%BE%D0%B7%D0%BC%D0%BE%D0%B6%D0%BD%D0%BE%D1%81%D1%82%D0%B8">Возможности</a> •
   <a href="#%EF%B8%8F-%D0%BF%D0%BE%D1%87%D0%B5%D0%BC%D1%83-geoguard-anti-ai">Сравнение</a> •
-  <a href="#-%D0%B1%D1%8B%D1%81%D1%82%D1%80%D1%8B%D0%B9-%D1%81%D1%82%D0%B0%D1%80%D1%82">Быстрый старт</a> •
   <a href="#%EF%B8%8F-%D0%BF%D1%80%D0%B8%D0%BD%D1%86%D0%B8%D0%BF%D1%8B-%D1%80%D0%B0%D0%B1%D0%BE%D1%82%D1%8B-%D0%BF%D0%BE">Принципы работы</a> •
   <a href="#%EF%B8%8F-%D0%BE%D1%82%D1%87%D1%91%D1%82-%D0%BE-%D0%BF%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B5-%D0%BD%D0%B0-%D0%B2%D0%B8%D1%80%D1%83%D1%81%D1%8B-%D0%B8-%D0%BF%D1%80%D0%BE%D0%B7%D1%80%D0%B0%D1%87%D0%BD%D0%BE%D1%81%D1%82%D1%8C">Безопасность</a> •
-  <a href="#-%D1%83%D1%87%D0%B0%D1%81%D1%82%D0%B8%D0%B5-%D0%B2-%D1%80%D0%B0%D0%B7%D0%B2%D0%B8%D1%82%D0%B8%D0%B8">Участие</a>
+  <a href="#%EF%B8%8F-%D0%B4%D0%BE%D1%80%D0%BE%D0%B6%D0%BD%D0%B0%D1%8F-%D0%BA%D0%B0%D1%80%D1%82%D0%B0-roadmap">Roadmap</a> •
+  <a href="llms.txt">llms.txt</a>
 </p>
 
 **Локальный инструмент аудита и блокировки утечек геолокации и телеметрии в Windows 10 / 11** без внешних зависимостей — на чистом **Node.js + PowerShell**.
 
-GeoGuard Anti-AI объединяет проверенные правила приватности Windows в одной наглядной панели с уровнями риска, понятным описанием каждого пункта, предупреждениями о побочных эффектах, автоматическим резервным копированием, откатом в один клик и живой диагностикой IP / DNS / WebRTC.
+GeoGuard Anti-AI объединяет 51 правило приватности Windows, проверку косвенных маркеров ОС, аудит ИИ-приложений и живую диагностику IP / DNS / WebRTC с автоматическим бэкапом и откатом в один клик.
 
 ![GeoGuard Anti-AI Dashboard](docs/screenshot-dashboard.png)
 
-![Deep IP Inspector & Routes Check](docs/screenshot-ip-check.png)
+---
+
+## 🚀 Быстрый старт (за 30 секунд)
+
+### Вариант 1: Одна команда PowerShell (Portable `.exe`)
+Скачивает последний релиз напрямую с GitHub и запускает (Node.js не нужен):
+```powershell
+irm https://github.com/Gumko/geoguard-anti-ai/releases/latest/download/GeoGuard-Anti-AI.exe -OutFile GeoGuard-Anti-AI.exe; .\GeoGuard-Anti-AI.exe
+```
+Или скачайте вручную из [**Releases**](https://github.com/Gumko/geoguard-anti-ai/releases/latest) и проверьте `Get-FileHash .\GeoGuard-Anti-AI.exe -Algorithm SHA256`.
+
+<details>
+<summary><b>Вариант 2: Запуск из исходников или своя сборка <code>.exe</code> (Node.js 20+)</b></summary>
+
+```bash
+git clone https://github.com/Gumko/geoguard-anti-ai.git
+cd geoguard-anti-ai
+node server.js   # или запустите GeoGuard-Admin.bat от имени администратора
+```
+Откройте `http://127.0.0.1:3847`. Сборка `.exe`:
+```bash
+npm run build:exe
+```
+
+</details>
+
 ---
 
 ## ✨ Возможности
@@ -42,6 +68,9 @@ GeoGuard Anti-AI объединяет проверенные правила пр
   - Тест сплит-туннелинга и доступности 31 сервиса (AI API, соцсети, узлы Cloudflare)
   - 3-кратная проверка реального DNS-резолвера (`whoami.akamai.net`), IPv4/IPv6 dual-stack, WebRTC Multi-STUN UDP, сверка языков браузера со страной IP
   - Глубокий инспектор IP: сравнение геобаз, 12 чёрных списков DNSBL, RIPE Stat BGP/RPKI, RDAP/WHOIS, проверка открытых портов и карта
+
+![Deep IP Inspector & Routes Check](docs/screenshot-ip-check.png)
+
 - **Сканер GPS в фото (EXIF):**
   - Автономный сканер JPEG EXIF GPS через кнопку «Обзор» или по пути к папке/файлу
 - **Безопасность и экспорт:**
@@ -65,46 +94,28 @@ GeoGuard Anti-AI объединяет проверенные правила пр
 
 ---
 
-## 🚀 Быстрый старт
+## 🗺️ Дорожная карта (Roadmap)
 
-### Вариант 1: Portable `.exe` (рекомендуется)
-1. Скачайте `GeoGuard-Anti-AI.exe` из раздела [**Releases**](https://github.com/Gumko/geoguard-anti-ai/releases/latest).
-2. Запустите файл (подтвердите запрос UAC для системных и сетевых настроек).
-3. Установка Node.js не требуется.
-
-### Вариант 2: Запуск из исходников
-Требуется **Node.js 20+** (проверено на `v24.22.1`) под Windows 10 / 11:
-
-```bat
-GeoGuard-Admin.bat
-```
-Или вручную:
-```bash
-node server.js
-```
-Затем откройте `http://127.0.0.1:3847`.
-
-### Сборка `.exe` из исходников
-```bash
-npm run build:exe
-```
-Создаёт `dist/GeoGuard-Anti-AI.exe` на базе Node.js SEA + `resedit-cli` + `postject`.
+- [x] 51 правило приватности Windows 10/11 с `backups/original-state.json` и откатом в 1 клик
+- [x] Deep IP Inspector (12 DNSBL, RIPE BGP/RPKI, RDAP/WHOIS, карта) и тест 31 сервиса
+- [x] Безопасные пресеты без поломки ВКС (Zoom, Google Meet, Яндекс Телемост, Discord)
+- [x] Автосборка `.exe` в GitHub Actions с SHA-256, VirusTotal и Hybrid Analysis
+- [ ] Политики приватности для браузеров Opera и Vivaldi ([#1](https://github.com/Gumko/geoguard-anti-ai/issues/1))
+- [ ] Локализация интерфейса на японский (`ja`) и немецкий (`de`) ([#2](https://github.com/Gumko/geoguard-anti-ai/issues/2))
+- [ ] Расширенный аудит ИИ-клиентов: Zed, Cline, Roo Code, LM Studio, Jan ([#3](https://github.com/Gumko/geoguard-anti-ai/issues/3))
 
 ---
 
 ## 🙏 Источники и благодарности
 
-Правила и идеи проверок основаны на открытых исследованиях и проектах сообщества:
+<details>
+<summary><b>Открытые проекты и исследования, на которые опирается GeoGuard Anti-AI</b></summary>
 
-- [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat)
-- [ChrisTitusTech/winutil](https://github.com/ChrisTitusTech/winutil)
-- [farag2/Sophia-Script-for-Windows](https://github.com/farag2/Sophia-Script-for-Windows)
-- [undergroundwires/privacy.sexy](https://github.com/undergroundwires/privacy.sexy)
-- [hellzerg/optimizer](https://github.com/hellzerg/optimizer)
-- [builtbybel/Bloatynosy](https://github.com/builtbybel/Bloatynosy)
-- [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists)
-- [crazy-max/WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker)
-- [Net.Coffee (ip.net.coffee)](https://ip.net.coffee/)
+- [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) · [ChrisTitusTech/winutil](https://github.com/ChrisTitusTech/winutil) · [farag2/Sophia-Script-for-Windows](https://github.com/farag2/Sophia-Script-for-Windows)
+- [undergroundwires/privacy.sexy](https://github.com/undergroundwires/privacy.sexy) · [hellzerg/optimizer](https://github.com/hellzerg/optimizer) · [builtbybel/Bloatynosy](https://github.com/builtbybel/Bloatynosy)
+- [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) · [crazy-max/WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker) · [Net.Coffee (ip.net.coffee)](https://ip.net.coffee/)
+
+</details>
 
 ---
 

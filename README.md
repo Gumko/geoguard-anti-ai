@@ -10,21 +10,47 @@
 [![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
 
 <p>
+  <a href="#-quick-start">Quick Start</a> •
   <a href="#-features">Features</a> •
   <a href="#-why-geoguard-anti-ai">Why GeoGuard</a> •
-  <a href="#-quick-start">Quick Start</a> •
   <a href="#%EF%B8%8F-how-it-works">How It Works</a> •
   <a href="#%EF%B8%8F-security--virus-scan-report">Security</a> •
-  <a href="#-contributing">Contributing</a>
+  <a href="#%EF%B8%8F-roadmap">Roadmap</a> •
+  <a href="llms.txt">llms.txt</a>
 </p>
 
 **Zero-dependency local Windows 10 / 11 privacy & geolocation leak auditor** — built with pure **Node.js + PowerShell**.
 
-GeoGuard Anti-AI brings together well-known Windows privacy hardening rules into one visual dashboard with risk levels, clear explanations, side-effect warnings, automatic state backups, one-click rollback, and live IP/DNS/WebRTC diagnostics.
+GeoGuard Anti-AI brings together 51 Windows privacy rules, OS side-channel checks, AI-agent audits, and live IP/DNS/WebRTC diagnostics into one local dashboard with automatic backups and one-click rollback.
 
 ![GeoGuard Anti-AI Dashboard](docs/screenshot-dashboard.png)
 
-![Deep IP Inspector & Routes Check](docs/screenshot-ip-check.png)
+---
+
+## 🚀 Quick Start (Under 30 Seconds)
+
+### Option 1: One-Line PowerShell (Portable `.exe`)
+Download the latest release directly from GitHub and launch it (no Node.js required):
+```powershell
+irm https://github.com/Gumko/geoguard-anti-ai/releases/latest/download/GeoGuard-Anti-AI.exe -OutFile GeoGuard-Anti-AI.exe; .\GeoGuard-Anti-AI.exe
+```
+Or download manually from [**Releases**](https://github.com/Gumko/geoguard-anti-ai/releases/latest) and verify SHA-256 (`Get-FileHash .\GeoGuard-Anti-AI.exe -Algorithm SHA256`).
+
+<details>
+<summary><b>Option 2: Run from Source or Build <code>.exe</code> Yourself (Node.js 20+)</b></summary>
+
+```bash
+git clone https://github.com/Gumko/geoguard-anti-ai.git
+cd geoguard-anti-ai
+node server.js   # or run GeoGuard-Admin.bat as Administrator
+```
+Open `http://127.0.0.1:3847`. To build `dist/GeoGuard-Anti-AI.exe`:
+```bash
+npm run build:exe
+```
+
+</details>
+
 ---
 
 ## ✨ Features
@@ -42,6 +68,9 @@ GeoGuard Anti-AI brings together well-known Windows privacy hardening rules into
   - 31-service split-tunneling & availability check (AI APIs, Social, Cloudflare edge nodes)
   - 3-round live DNS resolver leak check (`whoami.akamai.net`), IPv4/IPv6 dual-stack check, WebRTC Multi-STUN UDP check, browser language vs exit IP mismatch
   - Deep IP Inspector: multi-source geo comparison, 12 DNSBL blacklists, RIPE Stat BGP/RPKI, RDAP/WHOIS, open port scan, and regional map
+
+![Deep IP Inspector & Routes Check](docs/screenshot-ip-check.png)
+
 - **Photo EXIF GPS Scanner:**
   - Zero-dependency JPEG EXIF GPS scanner supporting file browse (`📂 Browse...`) and folder/file paths
 - **Safety & Export:**
@@ -65,55 +94,29 @@ GeoGuard Anti-AI brings together well-known Windows privacy hardening rules into
 
 ---
 
-## 🚀 Quick Start
+## 🗺️ Roadmap
 
-### Option 1: Portable `.exe` (Recommended for end users)
-1. Download `GeoGuard-Anti-AI.exe` from [**Releases**](https://github.com/Gumko/geoguard-anti-ai/releases/latest).
-2. Run it (accept the Administrator UAC prompt for system-wide rules).
-3. No Node.js installation required!
-
-### Option 2: Run from Source
-Requires **Node.js 20+** (tested on Node.js `v24.22.1`) on Windows 10 / 11:
-
-```bat
-GeoGuard-Admin.bat
-```
-Or manually:
-```bash
-node server.js
-```
-Then open `http://127.0.0.1:3847`.
-
-### Build Portable `.exe` Yourself
-```bash
-npm run build:exe
-```
-Outputs `dist/GeoGuard-Anti-AI.exe` using Node.js Single Executable Application (SEA) + `resedit-cli` + `postject`.
-
----
-
-## 🙏 Credits & Analyzed Open-Source Sources
-
-GeoGuard Anti-AI builds upon public research, registry documentation, and privacy rules from the following community projects:
-
-- [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) — Telemetry, Recall, Copilot, Widgets, and sensor policies
-- [ChrisTitusTech/winutil](https://github.com/ChrisTitusTech/winutil) — `LocationAndSensors`, `DiagTrack`, and scheduled tasks
-- [farag2/Sophia-Script-for-Windows](https://github.com/farag2/Sophia-Script-for-Windows) — Privacy hardening, `ConsentStore`, and rollback patterns
-- [undergroundwires/privacy.sexy](https://github.com/undergroundwires/privacy.sexy) — Modular registry keys and side-effect documentation
-- [hellzerg/optimizer](https://github.com/hellzerg/optimizer) — Wi-Fi Sense, Teredo, NCSI, and network leak rules
-- [builtbybel/Bloatynosy](https://github.com/builtbybel/Bloatynosy) — Policy-based Windows privacy auditing
-- [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) — Telemetry and location domain blocklists
-- [crazy-max/WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker) — Windows telemetry traffic analysis
-- [Net.Coffee (ip.net.coffee)](https://ip.net.coffee/) — Inspiration for AI IP purity, split-tunneling, 12 DNSBLs, BGP/RPKI, and leak diagnostics
+- [x] 51 Windows 10/11 privacy rules with automatic `backups/original-state.json` & 1-click rollback
+- [x] Deep IP Inspector (12 DNSBLs, RIPE BGP/RPKI, RDAP/WHOIS, map) & 31-service split-tunneling check
+- [x] Video-call safe presets (Zoom, Google Meet, Yandex Telemost, Discord)
+- [x] Automated Windows SEA release pipeline with SHA-256, VirusTotal & Hybrid Analysis
+- [ ] Browser policy support for Opera & Vivaldi ([#1](https://github.com/Gumko/geoguard-anti-ai/issues/1))
+- [ ] Japanese (`ja`) & German (`de`) UI localizations ([#2](https://github.com/Gumko/geoguard-anti-ai/issues/2))
+- [ ] Expanded AI Desktop/CLI client audit: Zed, Cline, Roo Code, LM Studio, Jan ([#3](https://github.com/Gumko/geoguard-anti-ai/issues/3))
 
 ---
 
 ## 💡 Common Use Cases & FAQ
 
+<details>
+<summary><b>Click to expand common use cases & troubleshooting</b></summary>
+
 - **Preventing AI Desktop/CLI apps (Claude Code, ChatGPT, Codex, Antigravity, Cursor / Grok Build) from detecting your real region:** audits OS side-channels (`LocaleName`, Country vs Currency, `Device setup region`, proxy env vars, `MachineGuid`) and disables Windows location/sensor APIs, `SMHNR`, and telemetry.
 - **Fixing DNS, IPv6, Teredo, and WebRTC UDP leaks behind a VPN:** disables `Smart Multi-Homed Name Resolution`, `Teredo`, `QUIC/HTTP3`, and verifies 31 services + 3-round Akamai DNS resolver + WebRTC STUN + Cloudflare edge nodes.
 - **Safe rollback & portability:** every modified key/service/task is snapshotted to `backups/original-state.json` before changes, and you can export an anonymized debug report or standalone `.ps1` script.
 - **For AI Agents & Crawlers:** see [llms.txt](llms.txt) and [AGENTS.md](AGENTS.md).
+
+</details>
 
 ---
 
@@ -167,6 +170,19 @@ Contributions, new privacy rules, and bug reports are welcome!
 - Open a [Bug Report](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=bug_report.yml) or [Feature Request](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=feature_request.yml)
 
 > If **GeoGuard Anti-AI** helped protect your privacy or fix a VPN leak, consider giving the repository a ⭐ — it helps others discover the project!
+
+---
+
+## 🙏 Credits & Analyzed Open-Source Sources
+
+<details>
+<summary><b>Community projects & research behind GeoGuard Anti-AI</b></summary>
+
+- [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) · [ChrisTitusTech/winutil](https://github.com/ChrisTitusTech/winutil) · [farag2/Sophia-Script-for-Windows](https://github.com/farag2/Sophia-Script-for-Windows)
+- [undergroundwires/privacy.sexy](https://github.com/undergroundwires/privacy.sexy) · [hellzerg/optimizer](https://github.com/hellzerg/optimizer) · [builtbybel/Bloatynosy](https://github.com/builtbybel/Bloatynosy)
+- [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) · [crazy-max/WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker) · [Net.Coffee (ip.net.coffee)](https://ip.net.coffee/)
+
+</details>
 
 ---
 

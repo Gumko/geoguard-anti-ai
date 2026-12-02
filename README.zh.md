@@ -10,21 +10,47 @@
 [![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
 
 <p>
-  <a href="#-%E6%A0%B8%D5%BF%D3%E5%8A%9F%E8%83%BD">核心功能</a> •
+  <a href="#-%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B30-%E7%A7%92%E4%B8%8A%E6%89%8B">快速开始</a> •
+  <a href="#-%E6%A0%B8%E5%BF%83%E5%8A%9F%E8%83%BD">核心功能</a> •
   <a href="#%EF%B8%8F-%E4%B8%BA%E4%BB%80%E4%B9%88%E9%80%89%E6%8B%A9-geoguard-anti-ai">对比优势</a> •
-  <a href="#-%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B">快速开始</a> •
   <a href="#%EF%B8%8F-%E5%B7%A5%E4%BD%9C%E5%8E%9F%E7%90%86">工作原理</a> •
   <a href="#%EF%B8%8F-%E5%AE%89%E5%85%A8%E4%B8%8E%E6%9D%80%E6%AF%92%E6%A3%80%E6%B5%8B%E6%8A%A5%E5%91%8A">安全报告</a> •
-  <a href="#-%E5%8F%82%E4%B8%8E%E8%B4%A1%E7%8C%AE">参与贡献</a>
+  <a href="#%EF%B8%8F-%E5%BC%80%E5%8F%91%E8%B7%AF%E7%BA%BF%E5%9B%BE-roadmap">路线图</a> •
+  <a href="llms.txt">llms.txt</a>
 </p>
 
 **零依赖本地 Windows 10 / 11 隐私与地理定位泄露审计工具** — 基于纯 **Node.js + PowerShell** 构建。
 
-GeoGuard Anti-AI 将社区验证的 Windows 隐私加固规则整合到一个直观的面板中，提供风险等级、清晰说明、副作用提示、自动备份、一键回滚以及实时 IP / DNS / WebRTC 诊断。
+GeoGuard Anti-AI 将 51 项 Windows 隐私加固规则、系统侧信道检测、AI 客户端安全审计与实时 IP / DNS / WebRTC 诊断整合到同一本地面板中，支持自动备份与一键回滚。
 
 ![GeoGuard Anti-AI Dashboard](docs/screenshot-dashboard.png)
 
-![Deep IP Inspector & Routes Check](docs/screenshot-ip-check.png)
+---
+
+## 🚀 快速开始（30 秒上手）
+
+### 方式一：一行 PowerShell 命令（便携版 `.exe`）
+直接从 GitHub Releases 下载最新版本并运行（无需安装 Node.js）：
+```powershell
+irm https://github.com/Gumko/geoguard-anti-ai/releases/latest/download/GeoGuard-Anti-AI.exe -OutFile GeoGuard-Anti-AI.exe; .\GeoGuard-Anti-AI.exe
+```
+也可前往 [**Releases**](https://github.com/Gumko/geoguard-anti-ai/releases/latest) 手动下载并校验 `Get-FileHash .\GeoGuard-Anti-AI.exe -Algorithm SHA256`。
+
+<details>
+<summary><b>方式二：从源码运行或自行打包 <code>.exe</code>（Node.js 20+）</b></summary>
+
+```bash
+git clone https://github.com/Gumko/geoguard-anti-ai.git
+cd geoguard-anti-ai
+node server.js   # 或右键以管理员身份运行 GeoGuard-Admin.bat
+```
+随后访问 `http://127.0.0.1:3847`。自行打包 `.exe`：
+```bash
+npm run build:exe
+```
+
+</details>
+
 ---
 
 ## ✨ 核心功能
@@ -42,6 +68,9 @@ GeoGuard Anti-AI 将社区验证的 Windows 隐私加固规则整合到一个直
   - 31 项服务分流与连通性测试（AI API、社交平台、Cloudflare 节点）
   - 3 轮外部 DNS 解析器泄露检测 (`whoami.akamai.net`)、IPv4/IPv6 双栈检测、WebRTC Multi-STUN UDP 检测、浏览器语言与出口 IP 国家比对
   - 深度 IP 检查器：多源定位对比、12 个 DNSBL 黑名单、RIPE Stat BGP/RPKI、RDAP/WHOIS、端口扫描与地图定位
+
+![Deep IP Inspector & Routes Check](docs/screenshot-ip-check.png)
+
 - **照片 EXIF GPS 扫描器：**
   - 零依赖 JPEG EXIF GPS 扫描，支持点击「浏览」选文件或输入目录/文件路径
 - **安全与导出：**
@@ -65,46 +94,28 @@ GeoGuard Anti-AI 将社区验证的 Windows 隐私加固规则整合到一个直
 
 ---
 
-## 🚀 快速开始
+## 🗺️ 开发路线图 (Roadmap)
 
-### 方式一：便携版 `.exe`（推荐）
-1. 在 [**Releases**](https://github.com/Gumko/geoguard-anti-ai/releases/latest) 页面下载 `GeoGuard-Anti-AI.exe`。
-2. 双击运行（建议允许管理员 UAC 权限以修改系统与网络策略）。
-3. 无需安装 Node.js！
-
-### 方式二：从源码运行
-需要 Windows 10 / 11 及 **Node.js 20+**（已在 `v24.22.1` 测试通过）：
-
-```bat
-GeoGuard-Admin.bat
-```
-或手动运行：
-```bash
-node server.js
-```
-然后访问 `http://127.0.0.1:3847`。
-
-### 自行打包 `.exe`
-```bash
-npm run build:exe
-```
-使用 Node.js SEA + `resedit-cli` + `postject` 生成 `dist/GeoGuard-Anti-AI.exe`。
+- [x] 51 项 Windows 10/11 隐私规则与自动快照 `backups/original-state.json` 及一键回滚
+- [x] 深度 IP 检查器（12 个 DNSBL、RIPE BGP/RPKI、RDAP/WHOIS、地图）与 31 项分流检测
+- [x] 不破坏视频会议的安全预设（Zoom、Google Meet、Yandex Telemost、Discord）
+- [x] GitHub Actions 全自动构建 `.exe` 并附带 SHA-256、VirusTotal 与 Hybrid Analysis 报告
+- [ ] 支持 Opera 与 Vivaldi 浏览器隐私策略 ([#1](https://github.com/Gumko/geoguard-anti-ai/issues/1))
+- [ ] 新增日语 (`ja`) 与德语 (`de`) 界面本地化 ([#2](https://github.com/Gumko/geoguard-anti-ai/issues/2))
+- [ ] 扩展 AI 桌面/CLI 客户端审计：Zed、Cline、Roo Code、LM Studio、Jan ([#3](https://github.com/Gumko/geoguard-anti-ai/issues/3))
 
 ---
 
 ## 🙏 参考来源与致谢
 
-本项目规则与检测思路参考了以下优秀开源项目与社区研究：
+<details>
+<summary><b>GeoGuard Anti-AI 参考的开源项目与安全研究</b></summary>
 
-- [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat)
-- [ChrisTitusTech/winutil](https://github.com/ChrisTitusTech/winutil)
-- [farag2/Sophia-Script-for-Windows](https://github.com/farag2/Sophia-Script-for-Windows)
-- [undergroundwires/privacy.sexy](https://github.com/undergroundwires/privacy.sexy)
-- [hellzerg/optimizer](https://github.com/hellzerg/optimizer)
-- [builtbybel/Bloatynosy](https://github.com/builtbybel/Bloatynosy)
-- [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists)
-- [crazy-max/WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker)
-- [Net.Coffee (ip.net.coffee)](https://ip.net.coffee/)
+- [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) · [ChrisTitusTech/winutil](https://github.com/ChrisTitusTech/winutil) · [farag2/Sophia-Script-for-Windows](https://github.com/farag2/Sophia-Script-for-Windows)
+- [undergroundwires/privacy.sexy](https://github.com/undergroundwires/privacy.sexy) · [hellzerg/optimizer](https://github.com/hellzerg/optimizer) · [builtbybel/Bloatynosy](https://github.com/builtbybel/Bloatynosy)
+- [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) · [crazy-max/WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker) · [Net.Coffee (ip.net.coffee)](https://ip.net.coffee/)
+
+</details>
 
 ---
 
