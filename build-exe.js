@@ -79,15 +79,39 @@ fs.writeFileSync(
   'utf8'
 );
 
-console.log('1/3 Generating SEA blob...');
+console.log('1/4 Generating SEA blob...');
 execFileSync(process.execPath, ['--experimental-sea-config', seaConfigPath], {
   cwd: ROOT,
   stdio: 'inherit'
 });
 
 const exePath = path.join(DIST, 'GeoGuard-Anti-AI.exe');
-console.log('2/4 Copying Node.js runtime and embedding custom icon...');
+console.log('2/4 Copying Node.js runtime and stripping Authenticode signature...');
 fs.copyFileSync(process.execPath, exePath);
+
+// Strip Authenticode Certificate Table from copied node.exe before postject (per Node.js SEA docs)
+{
+  let buf = fs.readFileSync(exePath);
+  const peOff = buf.readUInt32LE(0x3c);
+  if (buf.toString('ascii', peOff, peOff + 4) === 'PE\0\0') {
+    const optOff = peOff + 24;
+    const magic = buf.readUInt16LE(optOff);
+    const dataDirOff = optOff + (magic === 0x20b ? 112 : 96); // PE32+ vs PE32
+    const certDirOff = dataDirOff + 4 * 8; // IMAGE_DIRECTORY_ENTRY_SECURITY (index 4)
+    const certFileOff = buf.readUInt32LE(certDirOff);
+    const certSize = buf.readUInt32LE(certDirOff + 4);
+    if (certFileOff > 0 && certSize > 0) {
+      buf.writeUInt32LE(0, certDirOff);
+      buf.writeUInt32LE(0, certDirOff + 4);
+      buf.writeUInt32LE(0, optOff + 64); // Clear PE CheckSum
+      if (certFileOff + certSize === buf.length) {
+        buf = buf.subarray(0, certFileOff);
+      }
+      fs.writeFileSync(exePath, buf);
+      console.log('   Removed Authenticode signature from Node.js binary');
+    }
+  }
+}
 
 // Use pre-rendered multi-size public/logo.ico if present (instant & CI-safe), otherwise render via Edge headless
 const prebuiltIco = path.join(PUBLIC_DIR, 'logo.ico');
