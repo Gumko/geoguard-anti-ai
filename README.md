@@ -191,6 +191,19 @@ Contributions, new privacy rules, and bug reports are welcome!
 
 ---
 
+## ☕ Support the Project
+
+GeoGuard Anti-AI is 100% free and open-source. If it helped protect your privacy or fix a VPN leak, voluntary donations are greatly appreciated:
+
+| Coin / Network | Address |
+| :--- | :--- |
+| **USDT (TRC-20)** | `TATdZicvZd18KQ3L8MqtNuw2t9cLL4WmKu` |
+| **TON / GRAM** | `UQApB3sRWs_IygkQLdPznIDHQcECTC6AC2oW_wUp1YZPibsx` |
+| **Bitcoin (BTC)** | `bc1qa9p2t2fckj7u2ld22yk6xye5du0pg9r80c6n43` |
+| **Ethereum (ETH)** | `0xCF6d5504aBb02763bc150011015baDCcfd70FBbd` |
+
+---
+
 ## 📄 License
 
 MIT — see [LICENSE](LICENSE).

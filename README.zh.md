@@ -177,6 +177,19 @@ flowchart LR
 
 ---
 
+## ☕ 支持作者
+
+GeoGuard Anti-AI 100% 免费开源。如果它帮助您保护了隐私或排查了 VPN 泄露，欢迎自愿赞助支持项目持续开发：
+
+| 币种 / 网络 | 钱包地址 |
+| :--- | :--- |
+| **USDT (TRC-20)** | `TATdZicvZd18KQ3L8MqtNuw2t9cLL4WmKu` |
+| **TON / GRAM** | `UQApB3sRWs_IygkQLdPznIDHQcECTC6AC2oW_wUp1YZPibsx` |
+| **Bitcoin (BTC)** | `bc1qa9p2t2fckj7u2ld22yk6xye5du0pg9r80c6n43` |
+| **Ethereum (ETH)** | `0xCF6d5504aBb02763bc150011015baDCcfd70FBbd` |
+
+---
+
 ## 📄 开源协议
 
 MIT — 详见 [LICENSE](LICENSE)。

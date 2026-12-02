@@ -177,6 +177,19 @@ flowchart LR
 
 ---
 
+## ☕ Поддержать проект
+
+GeoGuard Anti-AI полностью бесплатен и с открытым исходным кодом. Если утилита помогла защитить приватность или найти утечку VPN, вы можете добровольно поддержать автора:
+
+| Монета / Сеть | Адрес |
+| :--- | :--- |
+| **USDT (TRC-20)** | `TATdZicvZd18KQ3L8MqtNuw2t9cLL4WmKu` |
+| **TON / GRAM** | `UQApB3sRWs_IygkQLdPznIDHQcECTC6AC2oW_wUp1YZPibsx` |
+| **Bitcoin (BTC)** | `bc1qa9p2t2fckj7u2ld22yk6xye5du0pg9r80c6n43` |
+| **Ethereum (ETH)** | `0xCF6d5504aBb02763bc150011015baDCcfd70FBbd` |
+
+---
+
 ## 📄 Лицензия
 
 MIT — см. [LICENSE](LICENSE).
