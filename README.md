@@ -3,11 +3,20 @@
 **English** | [Русский](README.ru.md) | [简体中文](README.zh.md)
 
 [![Release](https://img.shields.io/github/v/release/Gumko/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/Gumko/geoguard-anti-ai/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Gumko/geoguard-anti-ai/total?style=flat-square&color=0ea5e9)](https://github.com/Gumko/geoguard-anti-ai/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/Gumko/geoguard-anti-ai/release.yml?branch=main&style=flat-square)](https://github.com/Gumko/geoguard-anti-ai/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.md)
-[![Zero Deps](https://img.shields.io/badge/Runtime%20Deps-Zero-a855f7?style=flat-square)](package.json)
-[![Defender Scan](https://img.shields.io/badge/Defender-0%20Threats-22c55e?style=flat-square)](SECURITY.md)
 [![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
+
+<p>
+  <a href="#-features">Features</a> •
+  <a href="#-why-geoguard-anti-ai">Why GeoGuard</a> •
+  <a href="#-quick-start">Quick Start</a> •
+  <a href="#%EF%B8%8F-how-it-works">How It Works</a> •
+  <a href="#%EF%B8%8F-security--virus-scan-report">Security</a> •
+  <a href="#-contributing">Contributing</a>
+</p>
 
 **Zero-dependency local Windows 10 / 11 privacy & geolocation leak auditor** — built with pure **Node.js + PowerShell**.
 
@@ -40,6 +49,19 @@ GeoGuard Anti-AI brings together well-known Windows privacy hardening rules into
   - Batch selection checkboxes + floating action bar + standalone `.ps1` export
   - Multilanguage UI (**English**, **Русский**, **中文**) with first-launch language picker
   - Anonymized Debug Report export in **About** (strips usernames, PC name, IPs, MACs, and GUIDs)
+
+---
+
+## ⚖️ Why GeoGuard Anti-AI?
+
+| Capability | GeoGuard Anti-AI | Manual `.ps1` Tweakers | Online IP Checkers |
+| :--- | :---: | :---: | :---: |
+| **Visual Audit + Side-Effect Warnings** | ✅ | ❌ | ❌ |
+| **Automatic Snapshot & 1-Click Rollback** | ✅ | ⚠️ Partial | ❌ |
+| **OS Side-Channels (`Locale`, `GeoID`, `MachineGuid`)** | ✅ | ❌ | ❌ |
+| **31-Service Split-Tunneling + DNS/WebRTC/RIPE** | ✅ | ❌ | ⚠️ Separate sites |
+| **Video-Call Safe Presets (Zoom / Meet / Telemost)** | ✅ | ⚠️ Often breaks WebRTC | ❌ |
+| **Zero External Dependencies + Portable `.exe`** | ✅ | ⚠️ Script-only | 🌐 Cloud-only |
 
 ---
 
@@ -135,6 +157,16 @@ flowchart LR
 ## ⭐ Star History
 
 [![Star History Chart](https://api.star-history.com/svg?repos=Gumko/geoguard-anti-ai&type=Date)](https://www.star-history.com/#Gumko/geoguard-anti-ai&Date)
+
+---
+
+## 🤝 Contributing
+
+Contributions, new privacy rules, and bug reports are welcome!
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md)
+- Open a [Bug Report](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=bug_report.yml) or [Feature Request](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=feature_request.yml)
+
+> If **GeoGuard Anti-AI** helped protect your privacy or fix a VPN leak, consider giving the repository a ⭐ — it helps others discover the project!
 
 ---
 

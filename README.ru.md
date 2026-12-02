@@ -3,11 +3,20 @@
 [English](README.md) | **Русский** | [简体中文](README.zh.md)
 
 [![Release](https://img.shields.io/github/v/release/Gumko/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/Gumko/geoguard-anti-ai/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Gumko/geoguard-anti-ai/total?style=flat-square&color=0ea5e9)](https://github.com/Gumko/geoguard-anti-ai/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/Gumko/geoguard-anti-ai/release.yml?branch=main&style=flat-square)](https://github.com/Gumko/geoguard-anti-ai/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.ru.md)
-[![Zero Deps](https://img.shields.io/badge/Runtime%20Deps-Zero-a855f7?style=flat-square)](package.json)
-[![Defender Scan](https://img.shields.io/badge/Defender-0%20Threats-22c55e?style=flat-square)](SECURITY.md)
 [![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
+
+<p>
+  <a href="#-%D0%B2%D0%BE%D0%B7%D0%BC%D0%BE%D0%B6%D0%BD%D0%BE%D1%81%D1%82%D0%B8">Возможности</a> •
+  <a href="#%EF%B8%8F-%D0%BF%D0%BE%D1%87%D0%B5%D0%BC%D1%83-geoguard-anti-ai">Сравнение</a> •
+  <a href="#-%D0%B1%D1%8B%D1%81%D1%82%D1%80%D1%8B%D0%B9-%D1%81%D1%82%D0%B0%D1%80%D1%82">Быстрый старт</a> •
+  <a href="#%EF%B8%8F-%D0%BF%D1%80%D0%B8%D0%BD%D1%86%D0%B8%D0%BF%D1%8B-%D1%80%D0%B0%D0%B1%D0%BE%D1%82%D1%8B-%D0%BF%D0%BE">Принципы работы</a> •
+  <a href="#%EF%B8%8F-%D0%BE%D1%82%D1%87%D1%91%D1%82-%D0%BE-%D0%BF%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B5-%D0%BD%D0%B0-%D0%B2%D0%B8%D1%80%D1%83%D1%81%D1%8B-%D0%B8-%D0%BF%D1%80%D0%BE%D0%B7%D1%80%D0%B0%D1%87%D0%BD%D0%BE%D1%81%D1%82%D1%8C">Безопасность</a> •
+  <a href="#-%D1%83%D1%87%D0%B0%D1%81%D1%82%D0%B8%D0%B5-%D0%B2-%D1%80%D0%B0%D0%B7%D0%B2%D0%B8%D1%82%D0%B8%D0%B8">Участие</a>
+</p>
 
 **Локальный инструмент аудита и блокировки утечек геолокации и телеметрии в Windows 10 / 11** без внешних зависимостей — на чистом **Node.js + PowerShell**.
 
@@ -40,6 +49,19 @@ GeoGuard Anti-AI объединяет проверенные правила пр
   - Массовое выделение галочками + экспорт готового `.ps1` скрипта
   - Интерфейс на 3 языках (**English**, **Русский**, **中文**) с экраном выбора языка при первом запуске
   - Обезличенный **Debug-отчёт** в разделе «О программе» (без IP, имён пользователя/ПК, MAC и GUID)
+
+---
+
+## ⚖️ Почему GeoGuard Anti-AI?
+
+| Возможность | GeoGuard Anti-AI | Обычные `.ps1`-твикеры | Онлайн IP-чекеры |
+| :--- | :---: | :---: | :---: |
+| **Наглядный аудит + побочные эффекты** | ✅ | ❌ | ❌ |
+| **Автоснимок состояния и откат в 1 клик** | ✅ | ⚠️ Частично | ❌ |
+| **Косвенный отпечаток ОС (`Locale`, `GeoID`, `MachineGuid`)** | ✅ | ❌ | ❌ |
+| **Сплит-туннелинг 31 сервиса + DNS/WebRTC/RIPE** | ✅ | ❌ | ⚠️ Разрозненные сайты |
+| **Безопасные пресеты без поломки ВКС (Zoom/Meet/Телемост)** | ✅ | ⚠️ Часто ломают WebRTC | ❌ |
+| **Нулевые зависимости + портативный `.exe`** | ✅ | ⚠️ Только скрипты | 🌐 Только облако |
 
 ---
 
@@ -126,6 +148,16 @@ flowchart LR
 ## ⭐ История звёзд
 
 [![Star History Chart](https://api.star-history.com/svg?repos=Gumko/geoguard-anti-ai&type=Date)](https://www.star-history.com/#Gumko/geoguard-anti-ai&Date)
+
+---
+
+## 🤝 Участие в развитии
+
+Будем рады новым правилам приватности, идеям и баг-репортам:
+- Правила оформления PR: [CONTRIBUTING.md](CONTRIBUTING.md) и [Code of Conduct](CODE_OF_CONDUCT.md)
+- Создать [Bug Report](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=bug_report.yml) или [Feature Request](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=feature_request.yml)
+
+> Если **GeoGuard Anti-AI** помог защитить вашу приватность или найти утечку VPN, поставьте репозиторию ⭐ — это помогает проекту развиваться!
 
 ---
 

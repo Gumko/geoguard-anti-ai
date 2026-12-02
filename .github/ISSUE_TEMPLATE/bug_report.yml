@@ -1,0 +1,33 @@
+name: Bug Report
+description: Report a bug, false positive, or Windows 10/11 rule issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows Version
+      placeholder: e.g. Windows 11 24H2 (Build 26100) or Windows 10 22H2
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How did you run GeoGuard?
+      options:
+        - Portable GeoGuard-Anti-AI.exe
+        - Node.js source (node server.js / GeoGuard-Admin.bat)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Debug Report notes
+      description: You can attach an anonymized Debug Report from the "About" modal (IPs, usernames, and MachineGuid are automatically stripped).

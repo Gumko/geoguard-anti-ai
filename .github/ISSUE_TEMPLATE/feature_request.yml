@@ -1,0 +1,17 @@
+name: Feature / New Rule Request
+description: Suggest a new privacy rule, leak check, or UI improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature or Rule Summary
+      description: Describe the privacy setting, registry key, or diagnostic check you would like added.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: References / Documentation
+      description: Link to Microsoft docs, GitHub issue, or registry path if available.

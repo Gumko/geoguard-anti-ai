@@ -3,11 +3,20 @@
 [English](README.md) | [Русский](README.ru.md) | **简体中文**
 
 [![Release](https://img.shields.io/github/v/release/Gumko/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/Gumko/geoguard-anti-ai/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Gumko/geoguard-anti-ai/total?style=flat-square&color=0ea5e9)](https://github.com/Gumko/geoguard-anti-ai/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/Gumko/geoguard-anti-ai/release.yml?branch=main&style=flat-square)](https://github.com/Gumko/geoguard-anti-ai/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.zh.md)
-[![Zero Deps](https://img.shields.io/badge/Runtime%20Deps-Zero-a855f7?style=flat-square)](package.json)
-[![Defender Scan](https://img.shields.io/badge/Defender-0%20Threats-22c55e?style=flat-square)](SECURITY.md)
 [![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
+
+<p>
+  <a href="#-%E6%A0%B8%D5%BF%D3%E5%8A%9F%E8%83%BD">核心功能</a> •
+  <a href="#%EF%B8%8F-%E4%B8%BA%E4%BB%80%E4%B9%88%E9%80%89%E6%8B%A9-geoguard-anti-ai">对比优势</a> •
+  <a href="#-%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B">快速开始</a> •
+  <a href="#%EF%B8%8F-%E5%B7%A5%E4%BD%9C%E5%8E%9F%E7%90%86">工作原理</a> •
+  <a href="#%EF%B8%8F-%E5%AE%89%E5%85%A8%E4%B8%8E%E6%9D%80%E6%AF%92%E6%A3%80%E6%B5%8B%E6%8A%A5%E5%91%8A">安全报告</a> •
+  <a href="#-%E5%8F%82%E4%B8%8E%E8%B4%A1%E7%8C%AE">参与贡献</a>
+</p>
 
 **零依赖本地 Windows 10 / 11 隐私与地理定位泄露审计工具** — 基于纯 **Node.js + PowerShell** 构建。
 
@@ -40,6 +49,19 @@ GeoGuard Anti-AI 将社区验证的 Windows 隐私加固规则整合到一个直
   - 支持复选框批量应用与导出独立 `.ps1` 脚本
   - 内置 **English / Русский / 中文** 三语界面及首次启动语言选择弹窗
   - 「关于」面板支持导出脱敏调试报告（自动剔除用户名、电脑名、IP、MAC 与 GUID）
+
+---
+
+## ⚖️ 为什么选择 GeoGuard Anti-AI？
+
+| 核心能力 | GeoGuard Anti-AI | 手动 `.ps1` 脚本 | 在线 IP 检测网站 |
+| :--- | :---: | :---: | :---: |
+| **可视化审计与副作用提醒** | ✅ | ❌ | ❌ |
+| **自动快照与一键完整回滚** | ✅ | ⚠️ 部分支持 | ❌ |
+| **系统侧信道指纹 (`Locale`、`GeoID`、`MachineGuid`)** | ✅ | ❌ | ❌ |
+| **31 项分流测试 + DNS / WebRTC / RIPE** | ✅ | ❌ | ⚠️ 分散在多个网站 |
+| **不破坏视频会议的预设 (Zoom / Meet / Telemost)** | ✅ | ⚠️ 常误伤 WebRTC | ❌ |
+| **零外部依赖 + 便携版 `.exe`** | ✅ | ⚠️ 仅脚本 | 🌐 仅云端网页 |
 
 ---
 
@@ -126,6 +148,16 @@ flowchart LR
 ## ⭐ Star History
 
 [![Star History Chart](https://api.star-history.com/svg?repos=Gumko/geoguard-anti-ai&type=Date)](https://www.star-history.com/#Gumko/geoguard-anti-ai&Date)
+
+---
+
+## 🤝 参与贡献
+
+欢迎提交新的隐私规则、功能建议或 Bug 反馈：
+- 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md) 与 [行为准则](CODE_OF_CONDUCT.md)
+- 提交 [Bug 报告](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=bug_report.yml) 或 [功能建议](https://github.com/Gumko/geoguard-anti-ai/issues/new?template=feature_request.yml)
+
+> 如果 **GeoGuard Anti-AI** 帮您保护了隐私或排查出 VPN 泄露，欢迎点亮右上角 ⭐ 支持一下！
 
 ---
 
