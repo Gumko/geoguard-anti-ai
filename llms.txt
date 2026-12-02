@@ -12,11 +12,11 @@ GeoGuard Anti-AI helps users audit and selectively block Windows OS, browser, an
 - **Multilanguage & Debug**: English, Russian, and Simplified Chinese UI; anonymized debug report export (`geoguard-debug-*.json` with PII stripped).
 
 ## Documentation
-- [README (English)](https://github.com/RadaGum/geoguard-anti-ai/blob/main/README.md): Main overview, quick start, and credits.
-- [README (Russian)](https://github.com/RadaGum/geoguard-anti-ai/blob/main/README.ru.md): Russian documentation.
-- [README (Chinese)](https://github.com/RadaGum/geoguard-anti-ai/blob/main/README.zh.md): Simplified Chinese documentation.
-- [AGENTS.md](https://github.com/RadaGum/geoguard-anti-ai/blob/main/AGENTS.md): Architecture and development notes for AI coding agents.
-- [LICENSE](https://github.com/RadaGum/geoguard-anti-ai/blob/main/LICENSE): MIT License.
+- [README (English)](https://github.com/Gumko/geoguard-anti-ai/blob/main/README.md): Main overview, quick start, and credits.
+- [README (Russian)](https://github.com/Gumko/geoguard-anti-ai/blob/main/README.ru.md): Russian documentation.
+- [README (Chinese)](https://github.com/Gumko/geoguard-anti-ai/blob/main/README.zh.md): Simplified Chinese documentation.
+- [AGENTS.md](https://github.com/Gumko/geoguard-anti-ai/blob/main/AGENTS.md): Architecture and development notes for AI coding agents.
+- [LICENSE](https://github.com/Gumko/geoguard-anti-ai/blob/main/LICENSE): MIT License.
 
 ## Source Files
 - `server.js`: Local HTTP server (`127.0.0.1:3847` with fallback `3847–3867`), static/SEA asset serving, UAC elevation, and heartbeat auto-shutdown in portable `.exe` mode.
