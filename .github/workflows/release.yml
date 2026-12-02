@@ -88,23 +88,29 @@ jobs:
             -F "environment_id=120"
           Write-Host "Hybrid Analysis response: $resp"
 
+      - name: Prepare release body
+        shell: pwsh
+        run: |
+          $notes = if (Test-Path "RELEASE_NOTES.md") { (Get-Content "RELEASE_NOTES.md" -Raw).Trim() } else { "" }
+          $lines = @(
+            $notes,
+            "",
+            "---",
+            "",
+            "### Download & Verification",
+            "- **File:** ``GeoGuard-Anti-AI.exe`` (Windows 10 / 11, x64, portable)",
+            "- **SHA-256:** ``${{ steps.hash.outputs.sha256 }}``",
+            "- **VirusTotal:** [View Scan Report](${{ steps.hash.outputs.vt_url }})",
+            "- **Hybrid Analysis:** [View Sandbox Report](${{ steps.hash.outputs.ha_url }})"
+          )
+          ($lines -join "`n") | Out-File -FilePath "dist\release-body.md" -Encoding utf8
+
       - name: Create / Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: "GeoGuard Anti-AI ${{ github.event.inputs.tag || github.ref_name }}"
-          body: |
-            ## GeoGuard Anti-AI Portable Release
-
-            - **Binary:** `GeoGuard-Anti-AI.exe` (Windows 10 / 11, x64, zero external runtime dependencies)
-            - **SHA-256:** `${{ steps.hash.outputs.sha256 }}`
-            - **VirusTotal (by SHA-256):** [View Scan Report](${{ steps.hash.outputs.vt_url }})
-            - **Hybrid Analysis (by SHA-256):** [View Sandbox Report](${{ steps.hash.outputs.ha_url }})
-
-            ### Verify Checksum (PowerShell)
-            ```powershell
-            Get-FileHash .\GeoGuard-Anti-AI.exe -Algorithm SHA256
-            ```
+          body_path: dist/release-body.md
           files: |
             dist/GeoGuard-Anti-AI.exe
             dist/SHA256SUMS.txt
