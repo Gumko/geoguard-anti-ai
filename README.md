@@ -7,6 +7,7 @@
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.md)
 [![Zero Deps](https://img.shields.io/badge/Runtime%20Deps-Zero-a855f7?style=flat-square)](package.json)
 [![Defender Scan](https://img.shields.io/badge/Defender-0%20Threats-22c55e?style=flat-square)](SECURITY.md)
+[![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
 
 **Zero-dependency local Windows 10 / 11 privacy & geolocation leak auditor** — built with pure **Node.js + PowerShell**.
 
@@ -121,7 +122,8 @@ flowchart LR
 | Audit Criterion | Status | Details |
 | :--- | :--- | :--- |
 | **Microsoft Defender (`MpCmdRun.exe`)** | ✅ **0 threats found** | Clean scan on `dist/GeoGuard-Anti-AI.exe` |
-| **VirusTotal (70+ AV engines)** | 🔍 **[Open Report / Check Hash](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | Inspect 70+ AV engines by SHA-256 (or upload `.exe` on VT) |
+| **VirusTotal (67 AV engines)** | ✅ **[0 / 67 Clean](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | No security vendors flagged this file as malicious |
+| **Hybrid Analysis** | 🔍 **[Sample Report](https://hybrid-analysis.com/sample/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | Automated sandbox sample analysis |
 | **Runtime Dependencies** | ✅ **Zero (`{}`)** | Pure Node.js built-ins + native Windows `powershell.exe` |
 | **Source Code** | ✅ **100% Open & Readable** | No obfuscation, no packed scripts, no background autorun |
 | **SHA-256 (`GeoGuard-Anti-AI.exe`)** | Verified | `8276D780CA33180B6090C640A0E188B62754B1333BC10F299C6055FA43994474` |

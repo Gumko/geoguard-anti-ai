@@ -7,6 +7,7 @@
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.ru.md)
 [![Zero Deps](https://img.shields.io/badge/Runtime%20Deps-Zero-a855f7?style=flat-square)](package.json)
 [![Defender Scan](https://img.shields.io/badge/Defender-0%20Threats-22c55e?style=flat-square)](SECURITY.md)
+[![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
 
 **Локальный инструмент аудита и блокировки утечек геолокации и телеметрии в Windows 10 / 11** без внешних зависимостей — на чистом **Node.js + PowerShell**.
 
@@ -112,7 +113,8 @@ flowchart LR
 | Критерий | Статус | Детали |
 | :--- | :--- | :--- |
 | **Microsoft Defender (`MpCmdRun.exe`)** | ✅ **Угроз не найдено (0)** | Проверка `dist/GeoGuard-Anti-AI.exe` (`ScanType 3`) |
-| **VirusTotal (70+ антивирусов)** | 🔍 **[Проверить SHA-256 на VirusTotal](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | Проверка по 70+ движкам (Kaspersky, ESET, Bitdefender, Dr.Web и др.) |
+| **VirusTotal (67 антивирусов)** | ✅ **[0 / 67 Чисто](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | Ни один антивирус (Kaspersky, ESET, Bitdefender, Dr.Web и др.) не нашёл угроз |
+| **Hybrid Analysis** | 🔍 **[Отчёт песочницы](https://hybrid-analysis.com/sample/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | Поведенческий анализ сэмпла в песочнице |
 | **Внешние зависимости** | ✅ **Ноль (`{}`)** | Только встроенные модули Node.js и штатный `powershell.exe` |
 | **Исходный код** | ✅ **Полностью открыт** | Без обфускации, упаковщиков и скрытой автозагрузки |
 | **SHA-256 (`GeoGuard-Anti-AI.exe`)** | Проверено | `8276D780CA33180B6090C640A0E188B62754B1333BC10F299C6055FA43994474` |

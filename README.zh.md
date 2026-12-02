@@ -7,6 +7,7 @@
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.zh.md)
 [![Zero Deps](https://img.shields.io/badge/Runtime%20Deps-Zero-a855f7?style=flat-square)](package.json)
 [![Defender Scan](https://img.shields.io/badge/Defender-0%20Threats-22c55e?style=flat-square)](SECURITY.md)
+[![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
 
 **零依赖本地 Windows 10 / 11 隐私与地理定位泄露审计工具** — 基于纯 **Node.js + PowerShell** 构建。
 
@@ -112,7 +113,8 @@ flowchart LR
 | 审计项目 | 状态 | 详情 |
 | :--- | :--- | :--- |
 | **Microsoft Defender (`MpCmdRun.exe`)** | ✅ **未发现威胁 (0)** | 对 `dist/GeoGuard-Anti-AI.exe` 执行全量扫描 |
-| **VirusTotal (70+ 杀毒引擎)** | 🔍 **[在 VirusTotal 查看 SHA-256 报告](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | 通过 SHA-256 核验 70+ 主流杀毒引擎检测结果 |
+| **VirusTotal (67 款杀毒引擎)** | ✅ **[0 / 67 安全无毒](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | 全部 67 款杀毒引擎均未报毒 |
+| **Hybrid Analysis 沙箱** | 🔍 **[查看沙箱报告](https://hybrid-analysis.com/sample/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)** | 自动化行为沙箱检测样本 |
 | **第三方运行时依赖** | ✅ **零依赖 (`{}`)** | 仅使用 Node.js 内置模块与 Windows 原生 `powershell.exe` |
 | **源代码透明度** | ✅ **100% 开源可读** | 无混淆、无加壳、无隐蔽自启动行为 |
 | **SHA-256 (`GeoGuard-Anti-AI.exe`)** | 已校验 | `8276D780CA33180B6090C640A0E188B62754B1333BC10F299C6055FA43994474` |
