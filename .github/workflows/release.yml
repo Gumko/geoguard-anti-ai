@@ -106,11 +106,19 @@ jobs:
           ($lines -join "`n") | Out-File -FilePath "dist\release-body.md" -Encoding utf8
 
       - name: Create / Update GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          name: "GeoGuard Anti-AI ${{ github.event.inputs.tag || github.ref_name }}"
-          body_path: dist/release-body.md
-          files: |
-            dist/GeoGuard-Anti-AI.exe
-            dist/SHA256SUMS.txt
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REL_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          $tag = $env:REL_TAG
+          $title = "GeoGuard Anti-AI $tag"
+          $exists = $false
+          & gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { $exists = $true }
+          if ($exists) {
+            & gh release edit $tag --title $title --notes-file dist/release-body.md
+            & gh release upload $tag dist/GeoGuard-Anti-AI.exe dist/SHA256SUMS.txt --clobber
+          } else {
+            & gh release create $tag dist/GeoGuard-Anti-AI.exe dist/SHA256SUMS.txt --title $title --notes-file dist/release-body.md
+          }

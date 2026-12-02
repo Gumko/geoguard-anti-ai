@@ -161,8 +161,29 @@ if (!fs.existsSync(logoIcoPath) && edgePath) {
   }
 }
 
+console.log('3/4 Injecting SEA blob with postject...');
+execFileSync(
+  'cmd.exe',
+  [
+    '/c',
+    'npx.cmd',
+    '--yes',
+    'postject',
+    exePath,
+    'NODE_SEA_BLOB',
+    blobPath,
+    '--sentinel-fuse',
+    'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2',
+    '--overwrite'
+  ],
+  {
+    cwd: ROOT,
+    stdio: 'inherit'
+  }
+);
+
 if (fs.existsSync(logoIcoPath)) {
-  console.log('3/4 Applying custom icon & version metadata with resedit-cli...');
+  console.log('4/4 Applying custom icon & version metadata with resedit-cli...');
   execFileSync(
     'cmd.exe',
     [
@@ -184,27 +205,6 @@ if (fs.existsSync(logoIcoPath)) {
     { cwd: ROOT, stdio: 'inherit' }
   );
 }
-
-console.log('4/4 Injecting SEA blob with postject...');
-execFileSync(
-  'cmd.exe',
-  [
-    '/c',
-    'npx.cmd',
-    '--yes',
-    'postject',
-    exePath,
-    'NODE_SEA_BLOB',
-    blobPath,
-    '--sentinel-fuse',
-    'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2',
-    '--overwrite'
-  ],
-  {
-    cwd: ROOT,
-    stdio: 'inherit'
-  }
-);
 
 const sizeMb = (fs.statSync(exePath).size / (1024 * 1024)).toFixed(1);
 
