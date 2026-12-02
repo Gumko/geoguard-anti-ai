@@ -2,6 +2,12 @@
 
 [English](README.md) | [Русский](README.ru.md) | **简体中文**
 
+[![Release](https://img.shields.io/github/v/release/RadaGum/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/RadaGum/geoguard-anti-ai/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.zh.md)
+[![Zero Deps](https://img.shields.io/badge/Runtime%20Deps-Zero-a855f7?style=flat-square)](package.json)
+[![Defender Scan](https://img.shields.io/badge/Defender-0%20Threats-22c55e?style=flat-square)](SECURITY.md)
+
 **零依赖本地 Windows 10 / 11 隐私与地理定位泄露审计工具** — 基于纯 **Node.js + PowerShell** 构建。
 
 GeoGuard Anti-AI 将社区验证的 Windows 隐私加固规则整合到一个直观的面板中，提供风险等级、清晰说明、副作用提示、自动备份、一键回滚以及实时 IP / DNS / WebRTC 诊断。
@@ -76,6 +82,47 @@ npm run build:exe
 - [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists)
 - [crazy-max/WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker)
 - [Net.Coffee (ip.net.coffee)](https://ip.net.coffee/)
+
+---
+
+## ⚙️ 工作原理
+
+GeoGuard Anti-AI 严格运行在本地 `127.0.0.1`（端口 `3847`–`3867`）——无后台驻留服务、无内核驱动、无任何遥测回传。
+
+```mermaid
+flowchart LR
+  UI["本地 Web 面板 (127.0.0.1)"] --> API["本地 Node.js 服务"]
+  API -->|"只读审计"| PS["powershell.exe / 注册表 / WMI"]
+  API -->|"按需网络检测"| Net["31 项服务 / DNS / WebRTC / RIPE"]
+  API -->|"1. 修改前自动快照"| Bkp["backups/original-state.json"]
+  Bkp -->|"2. 应用或一键回滚"| PS
+```
+
+1. **只读系统审计（扫描 Windows）：** 查询注册表策略、系统服务（`lfsvc`、`DiagTrack`）、计划任务、浏览器策略、`ConsentStore` 及系统侧信道指纹（`LocaleName`、`GeoID`、`MachineGuid`），不会修改系统。
+2. **按需网络与 IP 检测（全面扫描 / IP 与路由检测）：** 仅在点击检测后，从本机直接探测 31 项服务、3 轮 Akamai DNS 解析器、WebRTC STUN 与 RIPE/RDAP/DNSBL。
+3. **安全切换与预设：** 任何修改前都会自动备份至 `backups/original-state.json`，支持一键 **全部回滚**；自动预设默认排除浏览器 WebRTC 策略，以免影响 Zoom、Google Meet、Yandex Telemost、Discord 等视频会议。
+4. **导出 `.ps1`：** 支持将所选规则导出为独立可读的 PowerShell 脚本。
+
+---
+
+## 🛡️ 安全与杀毒检测报告
+
+> 完整报告请参阅：**[SECURITY.md](SECURITY.md)**
+
+| 审计项目 | 状态 | 详情 |
+| :--- | :--- | :--- |
+| **Microsoft Defender (`MpCmdRun.exe`)** | ✅ **未发现威胁 (0)** | 对 `dist/GeoGuard-Anti-AI.exe` 执行全量扫描 |
+| **第三方运行时依赖** | ✅ **零依赖 (`{}`)** | 仅使用 Node.js 内置模块与 Windows 原生 `powershell.exe` |
+| **源代码透明度** | ✅ **100% 开源可读** | 无混淆、无加壳、无隐蔽自启动行为 |
+| **SHA-256 (`GeoGuard-Anti-AI.exe`)** | 已校验 | `8276D780CA33180B6090C640A0E188B62754B1333BC10F299C6055FA43994474` |
+
+*说明：* 由于便携版 `.exe` 基于 Node.js SEA 打包且未购买商业 EV 代码签名证书，同时工具会读写注册表与 `hosts` 文件，Windows SmartScreen 首次运行时可能会提示未知发布者。您可核对上方 SHA-256 校验值，或直接通过源码运行与构建（`node server.js` / `npm run build:exe`）。
+
+---
+
+## ⭐ Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=RadaGum/geoguard-anti-ai&type=Date)](https://www.star-history.com/#RadaGum/geoguard-anti-ai&Date)
 
 ---
 

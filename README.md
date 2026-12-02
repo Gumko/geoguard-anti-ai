@@ -2,6 +2,12 @@
 
 **English** | [Русский](README.ru.md) | [简体中文](README.zh.md)
 
+[![Release](https://img.shields.io/github/v/release/RadaGum/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/RadaGum/geoguard-anti-ai/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.md)
+[![Zero Deps](https://img.shields.io/badge/Runtime%20Deps-Zero-a855f7?style=flat-square)](package.json)
+[![Defender Scan](https://img.shields.io/badge/Defender-0%20Threats-22c55e?style=flat-square)](SECURITY.md)
+
 **Zero-dependency local Windows 10 / 11 privacy & geolocation leak auditor** — built with pure **Node.js + PowerShell**.
 
 GeoGuard Anti-AI brings together well-known Windows privacy hardening rules into one visual dashboard with risk levels, clear explanations, side-effect warnings, automatic state backups, one-click rollback, and live IP/DNS/WebRTC diagnostics.
@@ -85,6 +91,47 @@ GeoGuard Anti-AI builds upon public research, registry documentation, and privac
 - **Fixing DNS, IPv6, Teredo, and WebRTC UDP leaks behind a VPN:** disables `Smart Multi-Homed Name Resolution`, `Teredo`, `QUIC/HTTP3`, and verifies 31 services + 3-round Akamai DNS resolver + WebRTC STUN + Cloudflare edge nodes.
 - **Safe rollback & portability:** every modified key/service/task is snapshotted to `backups/original-state.json` before changes, and you can export an anonymized debug report or standalone `.ps1` script.
 - **For AI Agents & Crawlers:** see [llms.txt](llms.txt) and [AGENTS.md](AGENTS.md).
+
+---
+
+## ⚙️ How It Works
+
+GeoGuard Anti-AI runs strictly locally on `127.0.0.1` (`3847`–`3867`) — no background services, no kernel drivers, and no telemetry.
+
+```mermaid
+flowchart LR
+  UI["Web Dashboard (127.0.0.1)"] --> API["Local Node.js Server"]
+  API -->|"Read-Only Audit"| PS["powershell.exe / Registry / WMI"]
+  API -->|"On-Demand Checks"| Net["31 Services / DNS / WebRTC / RIPE"]
+  API -->|"1. Snapshot Before Edit"| Bkp["backups/original-state.json"]
+  Bkp -->|"2. Apply or 1-Click Rollback"| PS
+```
+
+1. **Read-Only Audit (`Scan Windows`):** Queries Windows Registry policies, services (`lfsvc`, `DiagTrack`), scheduled tasks, installed browsers, `ConsentStore`, and OS side-channels (`LocaleName`, `GeoID`, `MachineGuid`) without changing anything.
+2. **On-Demand Network & IP Checks (`Scan Everything` / `IP & Routes Check`):** Only when you click scan, probes 31 endpoints, 3-round Akamai DNS resolver, WebRTC STUN, and RIPE/RDAP/DNSBL directly from your machine.
+3. **Safe Toggles & Presets:** Snapshots original values to `backups/original-state.json` before any edit, supports one-click **Restore All**, and skips browser WebRTC policies in auto-presets so video calls (Zoom, Google Meet, Yandex Telemost, Discord) keep working.
+4. **Standalone `.ps1` Export:** Exports any selected rules into a clean PowerShell script you can review or run offline.
+
+---
+
+## 🛡️ Security & Virus Scan Report
+
+> Full verification details: **[SECURITY.md](SECURITY.md)**
+
+| Audit Criterion | Status | Details |
+| :--- | :--- | :--- |
+| **Microsoft Defender (`MpCmdRun.exe`)** | ✅ **0 threats found** | Clean scan on `dist/GeoGuard-Anti-AI.exe` |
+| **Runtime Dependencies** | ✅ **Zero (`{}`)** | Pure Node.js built-ins + native Windows `powershell.exe` |
+| **Source Code** | ✅ **100% Open & Readable** | No obfuscation, no packed scripts, no background autorun |
+| **SHA-256 (`GeoGuard-Anti-AI.exe`)** | Verified | `8276D780CA33180B6090C640A0E188B62754B1333BC10F299C6055FA43994474` |
+
+*Note:* Because the portable `.exe` is an unsigned Node.js Single Executable Application (SEA) that audits Registry keys and the `hosts` file, Windows SmartScreen may show an unknown publisher prompt. You can verify the SHA-256 hash above or run/build directly from source (`node server.js` / `npm run build:exe`).
+
+---
+
+## ⭐ Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=RadaGum/geoguard-anti-ai&type=Date)](https://www.star-history.com/#RadaGum/geoguard-anti-ai&Date)
 
 ---
 
