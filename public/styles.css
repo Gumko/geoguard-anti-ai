@@ -1935,3 +1935,49 @@ body {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* Voluntary Donations Box (About modal) */
+.donate-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: rgba(15, 23, 42, 0.55);
+}
+.donate-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.donate-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.donate-row {
+  display: grid;
+  grid-template-columns: 118px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.donate-coin {
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.donate-coin small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.donate-addr {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

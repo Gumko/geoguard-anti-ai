@@ -7,26 +7,61 @@ const dns = require('dns').promises;
 const os = require('os');
 const crypto = require('crypto');
 
-function runPowerShell(script, timeoutMs = 25000) {
+function withTimeout(promise, ms, onTimeoutVal = undefined, rejectOnTimeout = false) {
+  let timer;
+  const timeoutPromise = new Promise((resolve, reject) => {
+    timer = setTimeout(() => {
+      if (rejectOnTimeout) reject(new Error('timeout'));
+      else resolve(onTimeoutVal);
+    }, ms);
+    if (timer.unref) timer.unref();
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
+}
+
+function runPowerShell(script, timeoutMs = 35000) {
   return new Promise((resolve, reject) => {
-    const wrapped = `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    const wrapped = `$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'SilentlyContinue'
 ${script}
 `;
-    const tmpFile = path.join(os.tmpdir(), `geoguard_scan_${crypto.randomBytes(6).toString('hex')}.ps1`);
-    fs.writeFileSync(tmpFile, '\uFEFF' + wrapped, 'utf8');
+    const b64 = Buffer.from(wrapped, 'utf16le').toString('base64');
+    let tmpFile = null;
+    let args;
+    if (b64.length <= 26000) {
+      args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', b64];
+    } else {
+      tmpFile = path.join(os.tmpdir(), `geoguard_scan_${crypto.randomBytes(6).toString('hex')}.ps1`);
+      fs.writeFileSync(tmpFile, '\uFEFF' + wrapped, 'utf8');
+      args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', tmpFile];
+    }
 
     execFile(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', tmpFile],
+      args,
       { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
       (err, stdout, stderr) => {
-        try { fs.unlinkSync(tmpFile); } catch (_) {}
-        if (err && !stdout) {
-          return reject(new Error(stderr || err.message));
+        if (tmpFile) {
+          try { fs.unlinkSync(tmpFile); } catch (_) {}
         }
-        resolve({ stdout: (stdout || '').trim(), stderr: (stderr || '').trim() });
+        const rawStderr = String(stderr || '');
+        const clixmlErrors = [...rawStderr.matchAll(/<S S="Error">([\s\S]*?)<\/S>/g)]
+          .map((m) => m[1].replace(/_x000D__x000A_/g, '\n').trim())
+          .filter(Boolean);
+        const strippedStderr = rawStderr
+          .replace(/#< CLIXML[\s\S]*?<\/Objs>/g, '')
+          .trim();
+        const cleanStderr = strippedStderr || clixmlErrors.join('\n');
+        const cleanStdout = String(stdout || '').trim();
+        if (err && !cleanStdout) {
+          if (err.killed || err.signal === 'SIGTERM') {
+            return reject(new Error(`PowerShell timeout after ${Math.round(timeoutMs / 1000)}s`));
+          }
+          return reject(new Error(cleanStderr || `PowerShell exited with code ${err.code ?? 'unknown'}`));
+        }
+        resolve({ stdout: cleanStdout, stderr: cleanStderr });
       }
     );
   });
@@ -507,7 +542,7 @@ function curlGetTrace(url) {
     execFile(
       'curl.exe',
       ['-sS', '--max-time', '5', '-H', 'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36', url],
-      { timeout: 6500 },
+      { timeout: 6500, windowsHide: true },
       (err, stdout) => {
         if (err || !stdout) return resolve(null);
         const parsed = {};
@@ -651,10 +686,7 @@ async function fetchLiveDnsResolvers() {
   const foundIps = new Set();
   for (let i = 0; i < 3; i++) {
     try {
-      const addrs = await Promise.race([
-        dns.resolve4('whoami.akamai.net'),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3500))
-      ]);
+      const addrs = await withTimeout(dns.resolve4('whoami.akamai.net'), 3500, null, true);
       if (Array.isArray(addrs)) {
         for (const ip of addrs) foundIps.add(ip);
       }
@@ -1189,10 +1221,7 @@ async function checkDnsblBlacklists(ip) {
   return Promise.all(zones.map(async (z) => {
     const start = Date.now();
     try {
-      const res = await Promise.race([
-        dns.resolve4(`${rev}.${z.zone}`),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 2500))
-      ]);
+      const res = await withTimeout(dns.resolve4(`${rev}.${z.zone}`), 2500, null, true);
       const ms = Date.now() - start;
       // Ignore Spamhaus public-resolver error codes (127.255.255.x) and JunkEmailFilter whitelist (127.0.0.1)
       const realHit = Array.isArray(res) && res.some((addr) => {
@@ -1220,7 +1249,11 @@ function checkSingleTcpPort(ip, port, timeoutMs = 1100) {
     sock.once('connect', () => finish(true));
     sock.once('timeout', () => finish(false));
     sock.once('error', () => finish(false));
-    sock.connect(port, ip);
+    try {
+      sock.connect(port, ip);
+    } catch (_) {
+      finish(false);
+    }
   });
 }
 
@@ -1360,6 +1393,9 @@ async function fetchBgpTopology(ip) {
  */
 async function inspectIpDeep(targetIp = '') {
   const cleanIp = String(targetIp || '').trim();
+  if (cleanIp && require('net').isIP(cleanIp) === 0) {
+    throw new Error(`Некорректный IPv4/IPv6-адрес: ${cleanIp}`);
+  }
   const qPath = cleanIp ? encodeURIComponent(cleanIp) : '';
 
   const [ipapiRes, ipApiComRes, ipWhoRes] = await Promise.all([
@@ -1379,10 +1415,7 @@ async function inspectIpDeep(targetIp = '') {
 
   // Reverse DNS (PTR), DNSBL Blacklists, Open Ports, RDAP/WHOIS, and RIPE Stat BGP Topology in parallel
   const [ptrRes, blacklists, openPorts, rdapWhois, bgp] = await Promise.all([
-    Promise.race([
-      dns.reverse(resolvedIp).catch(() => []),
-      new Promise((resolve) => setTimeout(() => resolve([]), 2500))
-    ]),
+    withTimeout(dns.reverse(resolvedIp).catch(() => []), 2500, []),
     checkDnsblBlacklists(resolvedIp),
     checkCommonPorts(resolvedIp),
     fetchRdapWhois(resolvedIp),
@@ -1605,12 +1638,13 @@ function parseJpegExifGpsBuffer(buf, bytesRead = buf.length) {
         const tiffStart = offset + 10;
         if (tiffStart + 8 > bytesRead) return null;
         const endian = buf.toString('ascii', tiffStart, tiffStart + 2);
+        if (endian !== 'II' && endian !== 'MM') return null;
         const le = endian === 'II';
         const readU16 = (o) => (le ? buf.readUInt16LE(o) : buf.readUInt16BE(o));
         const readU32 = (o) => (le ? buf.readUInt32LE(o) : buf.readUInt32BE(o));
 
         const ifd0Offset = tiffStart + readU32(tiffStart + 4);
-        if (ifd0Offset + 2 > bytesRead) return null;
+        if (ifd0Offset < tiffStart || ifd0Offset + 2 > bytesRead) return null;
         const entries = readU16(ifd0Offset);
 
         let gpsIfdOffset = null;
@@ -1623,7 +1657,7 @@ function parseJpegExifGpsBuffer(buf, bytesRead = buf.length) {
             break;
           }
         }
-        if (!gpsIfdOffset || gpsIfdOffset + 2 > bytesRead) return null;
+        if (!gpsIfdOffset || gpsIfdOffset < tiffStart || gpsIfdOffset + 2 > bytesRead) return null;
 
         const gpsEntries = readU16(gpsIfdOffset);
         let latRef = 'N';
@@ -1633,7 +1667,7 @@ function parseJpegExifGpsBuffer(buf, bytesRead = buf.length) {
 
         const readRational3 = (valOff) => {
           const p = tiffStart + valOff;
-          if (p + 24 > bytesRead) return null;
+          if (p < tiffStart || p + 24 > bytesRead) return null;
           const d = readU32(p) / (readU32(p + 4) || 1);
           const m = readU32(p + 8) / (readU32(p + 12) || 1);
           const s = readU32(p + 16) / (readU32(p + 20) || 1);
@@ -1650,7 +1684,7 @@ function parseJpegExifGpsBuffer(buf, bytesRead = buf.length) {
           if (tag === 0x0004) lon = readRational3(readU32(ePos + 8));
         }
 
-        if (lat !== null && lon !== null && !Number.isNaN(lat) && !Number.isNaN(lon)) {
+        if (lat !== null && lon !== null && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
           if (latRef === 'S') lat = -lat;
           if (lonRef === 'W') lon = -lon;
           return {
@@ -1670,15 +1704,18 @@ function parseJpegExifGpsBuffer(buf, bytesRead = buf.length) {
 }
 
 function parseJpegExifGps(filePath) {
-  const fd = fs.openSync(filePath, 'r');
+  let fd = null;
   try {
+    fd = fs.openSync(filePath, 'r');
     const buf = Buffer.alloc(65536);
     const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
     return parseJpegExifGpsBuffer(buf, bytesRead);
   } catch (_) {
     return null;
   } finally {
-    fs.closeSync(fd);
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
   }
 }
 

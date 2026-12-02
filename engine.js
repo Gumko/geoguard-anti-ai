@@ -117,29 +117,54 @@ function filterApplicableChecks(rule, browsersMap, win10 = isWindows10()) {
 }
 
 /**
- * Executes a PowerShell script via a temporary UTF-8 BOM .ps1 file
- * to avoid Windows command-line length limits (ENAMETOOLONG) and encoding issues.
+ * Executes a PowerShell script.
+ * Uses fileless -EncodedCommand (UTF-16LE Base64) when within Windows command-line limits
+ * to avoid AV/Smart App Control blocks on temp .ps1 files, falling back to a temp .ps1 for large scripts.
  */
-function runPowerShell(script, timeoutMs = 25000) {
+function runPowerShell(script, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
-    const wrapped = `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    const wrapped = `$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'SilentlyContinue'
 ${script}
 `;
-    const tmpFile = path.join(os.tmpdir(), `geoguard_${crypto.randomBytes(6).toString('hex')}.ps1`);
-    fs.writeFileSync(tmpFile, '\uFEFF' + wrapped, 'utf8');
+    const b64 = Buffer.from(wrapped, 'utf16le').toString('base64');
+    let tmpFile = null;
+    let args;
+    if (b64.length <= 26000) {
+      args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', b64];
+    } else {
+      tmpFile = path.join(os.tmpdir(), `geoguard_${crypto.randomBytes(6).toString('hex')}.ps1`);
+      fs.writeFileSync(tmpFile, '\uFEFF' + wrapped, 'utf8');
+      args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', tmpFile];
+    }
 
     execFile(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', tmpFile],
+      args,
       { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
       (err, stdout, stderr) => {
-        try { fs.unlinkSync(tmpFile); } catch (_) {}
-        if (err && !stdout) {
-          return reject(new Error(stderr || err.message));
+        if (tmpFile) {
+          try { fs.unlinkSync(tmpFile); } catch (_) {}
         }
-        resolve({ stdout: (stdout || '').trim(), stderr: (stderr || '').trim(), code: err ? err.code : 0 });
+        const rawStderr = String(stderr || '');
+        const clixmlErrors = [...rawStderr.matchAll(/<S S="Error">([\s\S]*?)<\/S>/g)]
+          .map((m) => m[1].replace(/_x000D__x000A_/g, '\n').trim())
+          .filter(Boolean);
+        const strippedStderr = rawStderr
+          .replace(/#< CLIXML[\s\S]*?<\/Objs>/g, '')
+          .trim();
+        const cleanStderr = strippedStderr || clixmlErrors.join('\n');
+        const cleanStdout = String(stdout || '').trim();
+        if (err && !cleanStdout) {
+          if (err.killed || err.signal === 'SIGTERM') {
+            return reject(new Error(`PowerShell timeout after ${Math.round(timeoutMs / 1000)}s`));
+          }
+          const detail = cleanStderr || `PowerShell exited with code ${err.code ?? 'unknown'}`;
+          return reject(new Error(detail));
+        }
+        resolve({ stdout: cleanStdout, stderr: cleanStderr, code: err ? err.code : 0 });
       }
     );
   });
@@ -157,10 +182,21 @@ function readHostsFile() {
   }
 }
 
+let psOpQueue = Promise.resolve();
+let activeScanPromise = null;
+
 /**
- * Evaluates all rules + live diagnostics in a single fast PowerShell call
+ * Evaluates all rules + live diagnostics in a single fast PowerShell call (coalesced)
  */
-async function scanSystem() {
+function scanSystem() {
+  if (activeScanPromise) return activeScanPromise;
+  activeScanPromise = scanSystemInternal().finally(() => {
+    activeScanPromise = null;
+  });
+  return activeScanPromise;
+}
+
+async function scanSystemInternal() {
   const browsersMap = getInstalledBrowsersMap();
   const win10 = isWindows10();
   const regQueries = [];
@@ -351,7 +387,7 @@ $result = @{
 $result | ConvertTo-Json -Depth 6 -Compress
 `;
 
-  const { stdout } = await runPowerShell(script, 30000);
+  const { stdout } = await runPowerShell(script, 45000);
   if (!stdout) {
     throw new Error('PowerShell не вернул данные сканирования');
   }
@@ -505,20 +541,21 @@ function buildRulePowerShell(rule, protect, originalSnapshot = null) {
           lines.push(`New-ItemProperty -LiteralPath '${p}' -Name '${n}' -Value ${valExpr} -PropertyType ${c.valueType} -Force | Out-Null`);
         }
       } else if (c.bitmask) {
-        lines.push(`if (Test-Path -LiteralPath '${p}') { $curMask = 0; try { $curMask = [int](Get-ItemProperty -LiteralPath '${p}' -Name '${n}' -ErrorAction Stop).'${n}' } catch {}; $newMask = $curMask -band (-bnot ${c.protectedValue}); if ($newMask -eq 0) { Remove-ItemProperty -LiteralPath '${p}' -Name '${n}' -ErrorAction SilentlyContinue } else { New-ItemProperty -LiteralPath '${p}' -Name '${n}' -Value $newMask -PropertyType DWord -Force | Out-Null } }`);
+        lines.push(`if (Test-Path -LiteralPath '${p}') { $curMask = 0; try { $curMask = [int](Get-ItemProperty -LiteralPath '${p}' -Name '${n}' -ErrorAction Stop).'${n}' } catch {}; $newMask = $curMask -band (-bnot ${c.protectedValue}); if ($newMask -eq 0) { if ($null -ne (Get-ItemProperty -LiteralPath '${p}' -Name '${n}' -ErrorAction SilentlyContinue)) { Remove-ItemProperty -LiteralPath '${p}' -Name '${n}' -ErrorAction Stop } } else { New-ItemProperty -LiteralPath '${p}' -Name '${n}' -Value $newMask -PropertyType DWord -Force | Out-Null } }`);
       } else {
         const origKey = `${c.path}|${c.name}`;
         const orig = originalSnapshot && originalSnapshot.registry ? originalSnapshot.registry[origKey] : null;
-        if (orig) {
+        const origSameAsProtected = orig && orig.exists && String(orig.value).toLowerCase() === String(c.protectedValue).toLowerCase();
+        if (orig && !origSameAsProtected) {
           if (!orig.exists) {
-            lines.push(`if (Test-Path -LiteralPath '${p}') { Remove-ItemProperty -LiteralPath '${p}' -Name '${n}' -ErrorAction SilentlyContinue }`);
+            lines.push(`if ((Test-Path -LiteralPath '${p}') -and ($null -ne (Get-ItemProperty -LiteralPath '${p}' -Name '${n}' -ErrorAction SilentlyContinue))) { Remove-ItemProperty -LiteralPath '${p}' -Name '${n}' -ErrorAction Stop }`);
           } else {
             const valExpr = c.valueType === 'String' ? `'${psEscape(orig.value)}'` : `${orig.value}`;
             lines.push(`if (-not (Test-Path -LiteralPath '${p}')) { New-Item -Path '${p}' -Force | Out-Null }`);
             lines.push(`New-ItemProperty -LiteralPath '${p}' -Name '${n}' -Value ${valExpr} -PropertyType ${c.valueType} -Force | Out-Null`);
           }
         } else if (c.defaultValue === null) {
-          lines.push(`if (Test-Path -LiteralPath '${p}') { Remove-ItemProperty -LiteralPath '${p}' -Name '${n}' -ErrorAction SilentlyContinue }`);
+          lines.push(`if ((Test-Path -LiteralPath '${p}') -and ($null -ne (Get-ItemProperty -LiteralPath '${p}' -Name '${n}' -ErrorAction SilentlyContinue))) { Remove-ItemProperty -LiteralPath '${p}' -Name '${n}' -ErrorAction Stop }`);
         } else {
           const valExpr = c.valueType === 'String' ? `'${psEscape(c.defaultValue)}'` : `${c.defaultValue}`;
           lines.push(`if (-not (Test-Path -LiteralPath '${p}')) { New-Item -Path '${p}' -Force | Out-Null }`);
@@ -530,32 +567,35 @@ function buildRulePowerShell(rule, protect, originalSnapshot = null) {
       if (protect) {
         lines.push(`Stop-Service -Name '${s}' -Force -ErrorAction SilentlyContinue`);
         lines.push(`Set-Service -Name '${s}' -StartupType ${c.protectedStartType} -ErrorAction SilentlyContinue`);
-        lines.push(`Set-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\${s}' -Name 'Start' -Value 4 -ErrorAction SilentlyContinue`);
+        lines.push(`if (Test-Path -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\${s}') { Set-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\${s}' -Name 'Start' -Value 4 -ErrorAction Stop }`);
       } else {
         const orig = originalSnapshot && originalSnapshot.services ? originalSnapshot.services[c.name] : null;
-        const targetStart = (orig && orig.startType && orig.startType !== 'NotFound') ? orig.startType : c.defaultStartType;
+        const origSameAsProtected = orig && orig.startType && orig.startType.toLowerCase() === String(c.protectedStartType).toLowerCase();
+        const targetStart = (orig && orig.startType && orig.startType !== 'NotFound' && !origSameAsProtected) ? orig.startType : c.defaultStartType;
         const startNum = targetStart === 'Automatic' ? 2 : (targetStart === 'Disabled' ? 4 : 3);
+        const scStart = targetStart === 'Automatic' ? 'auto' : (targetStart === 'Disabled' ? 'disabled' : 'demand');
+        lines.push(`& sc.exe config "${s}" start= ${scStart} | Out-Null`);
         lines.push(`Set-Service -Name '${s}' -StartupType ${targetStart} -ErrorAction SilentlyContinue`);
-        lines.push(`Set-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\${s}' -Name 'Start' -Value ${startNum} -ErrorAction SilentlyContinue`);
-        if (orig && orig.status === 'Running') {
-          lines.push(`Start-Service -Name '${s}' -ErrorAction SilentlyContinue`);
+        lines.push(`if (Test-Path -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\${s}') { Set-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\${s}' -Name 'Start' -Value ${startNum} -ErrorAction Stop }`);
+        if ((orig && orig.status === 'Running') || targetStart === 'Automatic') {
+          lines.push(`& sc.exe start "${s}" | Out-Null`);
         }
       }
     } else if (c.type === 'firewall') {
       const fn = psEscape(c.ruleName);
       if (protect) {
-        lines.push(`Remove-NetFirewallRule -DisplayName '${fn}' -ErrorAction SilentlyContinue`);
+        lines.push(`if (Get-NetFirewallRule -DisplayName '${fn}' -ErrorAction SilentlyContinue) { Remove-NetFirewallRule -DisplayName '${fn}' -ErrorAction Stop }`);
         lines.push(`New-NetFirewallRule -DisplayName '${fn}' -Direction Outbound -Action Block -Protocol ${c.protocol} -RemotePort ${c.remotePort} -Profile Any | Out-Null`);
       } else {
-        lines.push(`Remove-NetFirewallRule -DisplayName '${fn}' -ErrorAction SilentlyContinue`);
+        lines.push(`if (Get-NetFirewallRule -DisplayName '${fn}' -ErrorAction SilentlyContinue) { Remove-NetFirewallRule -DisplayName '${fn}' -ErrorAction Stop }`);
       }
     } else if (c.type === 'task') {
       const tp = psEscape(c.taskPath);
       const tn = psEscape(c.taskName);
       if (protect) {
-        lines.push(`Disable-ScheduledTask -TaskPath '${tp}' -TaskName '${tn}' -ErrorAction SilentlyContinue | Out-Null`);
+        lines.push(`if (Get-ScheduledTask -TaskPath '${tp}' -TaskName '${tn}' -ErrorAction SilentlyContinue) { Disable-ScheduledTask -TaskPath '${tp}' -TaskName '${tn}' -ErrorAction Stop | Out-Null }`);
       } else {
-        lines.push(`Enable-ScheduledTask -TaskPath '${tp}' -TaskName '${tn}' -ErrorAction SilentlyContinue | Out-Null`);
+        lines.push(`if (Get-ScheduledTask -TaskPath '${tp}' -TaskName '${tn}' -ErrorAction SilentlyContinue) { Enable-ScheduledTask -TaskPath '${tp}' -TaskName '${tn}' -ErrorAction Stop | Out-Null }`);
       }
     }
   }
@@ -567,11 +607,12 @@ function updateHostsForRule(rule, protect) {
   const hostsChecks = rule.checks.filter((c) => c.type === 'hosts');
   if (hostsChecks.length === 0) return;
 
-  let content = fs.readFileSync(HOSTS_PATH, 'utf8');
+  let content = fs.existsSync(HOSTS_PATH) ? fs.readFileSync(HOSTS_PATH, 'utf8') : '';
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   for (const c of hostsChecks) {
     const startTag = `# BEGIN ${c.marker}`;
     const endTag = `# END ${c.marker}`;
-    const blockRegex = new RegExp(`\\r?\\n?${startTag}[\\s\\S]*?${endTag}\\r?\\n?`, 'g');
+    const blockRegex = new RegExp(`\\r?\\n?${escRe(startTag)}[\\s\\S]*?${escRe(endTag)}\\r?\\n?`, 'g');
     content = content.replace(blockRegex, '\r\n');
 
     if (protect) {
@@ -580,6 +621,7 @@ function updateHostsForRule(rule, protect) {
       content = content.trimEnd() + '\r\n' + block;
     }
   }
+  content = content.replace(/(\r?\n){3,}/g, '\r\n\r\n').trimEnd() + '\r\n';
 
   try {
     execFileSync('attrib.exe', ['-R', HOSTS_PATH], { windowsHide: true, stdio: 'ignore' });
@@ -651,12 +693,12 @@ try {
 
 function mapPowerShellAccessError(rawMsg, ruleId) {
   const flatErr = String(rawMsg || '').replace(/\r?\n\s*/g, '');
-  if (/Access|Denied|Отказано|Unauthorized|несанкционирован/i.test(flatErr)) {
+  if (/Access|Denied|Отказано|Unauthorized|несанкционирован|not allowed/i.test(flatErr)) {
     if (ruleId === 'defender_cloud_spynet') {
       return new Error('Windows Defender Tamper Protection («Защита от подделки») блокирует изменение этого ключа. Временно отключите «Защита от подделки» в «Безопасность Windows → Защита от вирусов и угроз» или пропустите этот пункт.');
     }
     if (ruleId === 'widgets_weather_feed') {
-      return new Error('Windows 11 (защита UCPD) блокирует программное изменение TaskbarDa на этой сборке. Отключите виджеты вручную: «Параметры Windows → Персонализация → Панель задач → Виджеты (Выкл)».');
+      return new Error('Windows 11 (драйвер защиты UCPD) блокирует программное изменение TaskbarDa на этой сборке. Измените вручную: «Параметры Windows → Персонализация → Панель задач → Виджеты».');
     }
     return new Error('Windows заблокировала запись в этот ключ (требуются права администратора или ключ защищён TrustedInstaller/Tamper Protection).');
   }
@@ -702,97 +744,117 @@ async function applySingleRule(ruleId, protect) {
   if (nonHosts.length > 0) {
     const psScript = `
 $ErrorActionPreference = 'Stop'
+try {
 ${buildRulePowerShell(rule, protect, origSnap)}
 Write-Output 'OK'
+} catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+}
 `;
     let res;
     try {
-      res = await runPowerShell(psScript, 20000);
+      res = await runPowerShell(psScript, 35000);
     } catch (psErr) {
       throw mapPowerShellAccessError(psErr.message, rule.id);
     }
-    if (!res.stdout.includes('OK') && res.stderr) {
-      throw mapPowerShellAccessError(res.stderr, rule.id);
+    if (!res.stdout.includes('OK')) {
+      throw mapPowerShellAccessError(res.stderr || 'Команда PowerShell не подтвердила выполнение (OK)', rule.id);
     }
   }
+}
+
+function enqueuePsOp(fn) {
+  const run = psOpQueue.then(fn);
+  psOpQueue = run.catch(() => {});
+  return run;
 }
 
 /**
  * Applies a single rule toggle (protect = true/false)
  */
-async function toggleRule(ruleId, protect) {
-  await applySingleRule(ruleId, protect);
-  return await scanSystem();
+function toggleRule(ruleId, protect) {
+  return enqueuePsOp(async () => {
+    await applySingleRule(ruleId, protect);
+    return await scanSystem();
+  });
 }
 
 /**
  * Applies multiple selected rules at once
  */
-async function applyBatch(ruleIds, protect) {
-  const uniqueIds = Array.from(new Set(ruleIds || []));
-  const errors = [];
-  let appliedCount = 0;
+function applyBatch(ruleIds, protect) {
+  return enqueuePsOp(async () => {
+    const uniqueIds = Array.from(new Set(ruleIds || []));
+    const errors = [];
+    let appliedCount = 0;
 
-  for (const ruleId of uniqueIds) {
-    try {
-      await applySingleRule(ruleId, protect);
-      appliedCount++;
-    } catch (err) {
-      const rule = RULES.find((r) => r.id === ruleId);
-      errors.push({ ruleId, title: rule ? rule.title : ruleId, error: err.message });
+    for (const ruleId of uniqueIds) {
+      try {
+        await applySingleRule(ruleId, protect);
+        appliedCount++;
+      } catch (err) {
+        const rule = RULES.find((r) => r.id === ruleId);
+        errors.push({ ruleId, title: rule ? rule.title : ruleId, error: err.message });
+      }
     }
-  }
 
-  const state = await scanSystem();
-  return { state, errors, appliedCount };
+    const state = await scanSystem();
+    return { state, errors, appliedCount };
+  });
 }
 
 /**
  * Applies multiple rules (e.g. Preset)
  */
-async function applyPreset(presetName) {
-  const targetRules = RULES.filter((r) => r.preset.includes(presetName));
-  const errors = [];
+function applyPreset(presetName) {
+  return enqueuePsOp(async () => {
+    const targetRules = RULES.filter((r) => r.preset.includes(presetName));
+    const errors = [];
 
-  for (const rule of targetRules) {
-    try {
-      await applySingleRule(rule.id, true);
-    } catch (err) {
-      errors.push({ ruleId: rule.id, title: rule.title, error: err.message });
+    for (const rule of targetRules) {
+      try {
+        await applySingleRule(rule.id, true);
+      } catch (err) {
+        errors.push({ ruleId: rule.id, title: rule.title, error: err.message });
+      }
     }
-  }
 
-  const state = await scanSystem();
-  return { state, errors };
+    const state = await scanSystem();
+    return { state, errors };
+  });
 }
 
 /**
  * Restores all rules that were backed up
  */
-async function restoreAll() {
-  const backup = loadBackup();
-  const ruleIds = Object.keys(backup.rules || {});
-  const errors = [];
+function restoreAll() {
+  return enqueuePsOp(async () => {
+    const backup = loadBackup();
+    const ruleIds = Object.keys(backup.rules || {});
+    const errors = [];
 
-  for (const ruleId of ruleIds) {
-    try {
-      await applySingleRule(ruleId, false);
-      delete backup.rules[ruleId];
-    } catch (err) {
-      errors.push({ ruleId, error: err.message });
+    for (const ruleId of ruleIds) {
+      try {
+        await applySingleRule(ruleId, false);
+        delete backup.rules[ruleId];
+      } catch (err) {
+        errors.push({ ruleId, error: err.message });
+      }
     }
-  }
-  saveBackup(backup);
+    saveBackup(backup);
 
-  const state = await scanSystem();
-  return { state, errors, restoredCount: ruleIds.length - errors.length };
+    const state = await scanSystem();
+    return { state, errors, restoredCount: ruleIds.length - errors.length };
+  });
 }
 
 /**
  * Clears Windows Geolocation Wi-Fi BSSID Cache (%ProgramData%\Microsoft\Windows\LfSvc\Cache)
  */
-async function clearLocationCache() {
-  const script = `
+function clearLocationCache() {
+  return enqueuePsOp(async () => {
+    const script = `
 $cachePath = Join-Path $env:ProgramData 'Microsoft\\Windows\\LfSvc\\Cache'
 if (Test-Path -LiteralPath $cachePath) {
   Stop-Service -Name 'lfsvc' -Force -ErrorAction SilentlyContinue
@@ -802,11 +864,12 @@ if (Test-Path -LiteralPath $cachePath) {
   Write-Output 'EMPTY'
 }
 `;
-  const res = await runPowerShell(script, 15000);
-  if (!res.stdout.includes('CLEARED') && !res.stdout.includes('EMPTY') && res.stderr) {
-    throw new Error('Для очистки кэша LfSvc\\Cache требуются права администратора.');
-  }
-  return await scanSystem();
+    const res = await runPowerShell(script, 15000);
+    if (!res.stdout.includes('CLEARED') && !res.stdout.includes('EMPTY') && res.stderr) {
+      throw new Error('Для очистки кэша LfSvc\\Cache требуются права администратора.');
+    }
+    return await scanSystem();
+  });
 }
 
 /**

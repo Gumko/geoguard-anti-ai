@@ -407,7 +407,7 @@
   <div id="aboutModal" class="modal-backdrop hidden">
     <div class="modal-box">
       <div class="modal-head">
-        <h2><span data-i18n="aboutTitle">ℹ️ About GeoGuard Anti-AI</span> <span class="ver-tag">v1.0.0</span></h2>
+        <h2><span data-i18n="aboutTitle">ℹ️ About GeoGuard Anti-AI</span> <span class="ver-tag">v1.0.1</span></h2>
         <button id="btnCloseAbout" class="btn-xs" data-i18n="btnClose">✕ Close</button>
       </div>
       <p class="small mb-10" style="color:var(--accent);font-weight:600;" data-i18n="subtitle">Windows geolocation leak, browser, network & AI telemetry audit</p>
@@ -417,6 +417,34 @@
       <div class="debug-export-bar">
         <button id="btnDownloadDebug" type="button" class="btn btn-secondary" data-i18n="btnDownloadDebug">🐞 Download Debug Report (No Personal Data)</button>
         <span class="muted small" data-i18n="debugReportHint">Contains only error logs, OS build & rule statuses — IPs, usernames, PC name & MachineGuid are stripped.</span>
+      </div>
+      <div class="donate-box" id="donateBox">
+        <div class="donate-head">
+          <h3 class="sub-heading" style="margin:0;" data-i18n="donateHeading">☕ Support the Author (Voluntary Donations)</h3>
+          <span class="muted small" data-i18n="donateDesc">GeoGuard Anti-AI is 100% free & open-source. If it helped protect your privacy, you can support development:</span>
+        </div>
+        <div class="donate-grid">
+          <div class="donate-row">
+            <span class="donate-coin">USDT <small>(TRC-20)</small></span>
+            <code class="donate-addr">TATdZicvZd18KQ3L8MqtNuw2t9cLL4WmKu</code>
+            <button type="button" class="btn-xs donate-copy" data-copy-addr="TATdZicvZd18KQ3L8MqtNuw2t9cLL4WmKu" data-i18n="btnCopyAddr">📋 Copy</button>
+          </div>
+          <div class="donate-row">
+            <span class="donate-coin">TON / GRAM</span>
+            <code class="donate-addr">UQApB3sRWs_IygkQLdPznIDHQcECTC6AC2oW_wUp1YZPibsx</code>
+            <button type="button" class="btn-xs donate-copy" data-copy-addr="UQApB3sRWs_IygkQLdPznIDHQcECTC6AC2oW_wUp1YZPibsx" data-i18n="btnCopyAddr">📋 Copy</button>
+          </div>
+          <div class="donate-row">
+            <span class="donate-coin">Bitcoin <small>(BTC)</small></span>
+            <code class="donate-addr">bc1qa9p2t2fckj7u2ld22yk6xye5du0pg9r80c6n43</code>
+            <button type="button" class="btn-xs donate-copy" data-copy-addr="bc1qa9p2t2fckj7u2ld22yk6xye5du0pg9r80c6n43" data-i18n="btnCopyAddr">📋 Copy</button>
+          </div>
+          <div class="donate-row">
+            <span class="donate-coin">Ethereum <small>(ETH)</small></span>
+            <code class="donate-addr">0xCF6d5504aBb02763bc150011015baDCcfd70FBbd</code>
+            <button type="button" class="btn-xs donate-copy" data-copy-addr="0xCF6d5504aBb02763bc150011015baDCcfd70FBbd" data-i18n="btnCopyAddr">📋 Copy</button>
+          </div>
+        </div>
       </div>
       <h3 class="sub-heading" style="margin-top:12px;" data-i18n="aboutSourcesHeading">Analyzed Sources & GitHub Repositories</h3>
       <div id="sourcesContainer" class="sources-grid"></div>

@@ -693,8 +693,9 @@ function isPrivateIp(ip) {
 async function collectWebRtcIps() {
   const publicIps = new Set();
   const localIps = new Set();
+  let pc = null;
   try {
-    const pc = new RTCPeerConnection({
+    pc = new RTCPeerConnection({
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun.cloudflare.com:3478' },
@@ -721,9 +722,10 @@ async function collectWebRtcIps() {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     await new Promise((r) => setTimeout(r, 2000));
-    pc.close();
   } catch (_) {
     return { blocked: true, publicIps: [], localIps: [] };
+  } finally {
+    if (pc) { try { pc.close(); } catch (_) {} }
   }
   return { blocked: false, publicIps: Array.from(publicIps), localIps: Array.from(localIps) };
 }
@@ -2122,6 +2124,21 @@ function bindEvents() {
         showToast(t('toastCopied', { val }), 'success');
       } catch (_) {
         showToast(val, 'info');
+      }
+    });
+  }
+  const donateBox = document.getElementById('donateBox');
+  if (donateBox) {
+    donateBox.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-copy-addr]');
+      if (!btn) return;
+      const addr = btn.getAttribute('data-copy-addr');
+      if (!addr) return;
+      try {
+        await navigator.clipboard.writeText(addr);
+        showToast(t('toastCopied', { val: addr }), 'success');
+      } catch (_) {
+        showToast(addr, 'info');
       }
     });
   }

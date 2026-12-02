@@ -58,20 +58,30 @@ function sendJson(res, statusCode, payload) {
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let raw = '';
+    let settled = false;
     req.on('data', (chunk) => {
+      if (settled) return;
       raw += chunk;
       if (raw.length > 8 * 1024 * 1024) {
+        settled = true;
+        req.destroy();
         reject(new Error('Payload too large'));
       }
     });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       try {
         resolve(raw ? JSON.parse(raw) : {});
       } catch (err) {
         reject(new Error('Invalid JSON'));
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 }
 
@@ -93,7 +103,7 @@ function sanitizeDebugText(str) {
   } catch (_) {}
   s = s.replace(/([A-Za-z]:\\Users\\)[^\\/\r\n]+/gi, '$1<USER>');
   s = s.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '<IPv4>');
-  s = s.replace(/\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}\b/g, '<IPv6>');
+  s = s.replace(/(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{0,4}|::(?:[0-9a-fA-F]{1,4}:){0,5}[0-9a-fA-F]{1,4}/g, '<IPv6>');
   s = s.replace(/\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b/g, '<MAC>');
   s = s.replace(/\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g, '<GUID>');
   return s;
@@ -110,10 +120,19 @@ function recordServerError(source, err) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${HOST}:${PORT}`);
-  const pathname = url.pathname;
-
+  let pathname = '/';
   try {
+    const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
+    pathname = url.pathname;
+
+    // Reject cross-origin POST requests to localhost (CSRF protection)
+    if (req.method === 'POST') {
+      const origin = String(req.headers.origin || '');
+      if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)) {
+        return sendJson(res, 403, { error: 'Forbidden cross-origin request' });
+      }
+    }
+
     if (pathname === '/api/meta' && req.method === 'GET') {
       return sendJson(res, 200, { categories: CATEGORIES, sources: GITHUB_SOURCES, splitServices: SPLIT_SERVICES });
     }
@@ -244,7 +263,7 @@ const server = http.createServer(async (req, res) => {
 
       const report = {
         app: 'GeoGuard Anti-AI',
-        version: '1.0.0',
+        version: '1.0.1',
         generatedAt: new Date().toISOString(),
         runtime: {
           mode: isSea ? 'portable-exe' : 'node',
@@ -303,7 +322,7 @@ const server = http.createServer(async (req, res) => {
 
     const fullPath = path.join(PUBLIC_DIR, safePath);
 
-    if (!fullPath.startsWith(PUBLIC_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+    if (!fullPath.startsWith(PUBLIC_DIR + path.sep) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('Not Found');
     }
@@ -321,11 +340,7 @@ function ensureAdminIfPortable() {
   if (!isSea || process.argv.includes('--no-elevate') || process.argv.includes('--elevated')) return;
   let isAdmin = false;
   try {
-    execFileSync('powershell.exe', [
-      '-NoProfile',
-      '-Command',
-      'exit ([int](-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)))'
-    ], { stdio: 'ignore', windowsHide: true });
+    execFileSync('net.exe', ['session'], { stdio: 'ignore', windowsHide: true });
     isAdmin = true;
   } catch (_) {}
   if (!isAdmin) {
