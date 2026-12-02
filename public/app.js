@@ -143,6 +143,7 @@ async function init() {
     renderSources();
     renderSplitTable();
     renderIdlePlaceholders();
+    handleCheckUpdate(true);
   } catch (err) {
     showToast(`Failed to load metadata: ${err.message}`, 'error');
   }
@@ -2020,25 +2021,40 @@ async function handleExport() {
   }
 }
 
-async function handleCheckUpdate() {
-  const btn = document.getElementById('btnCheckUpdate');
+function applyUpdateIndicator(res) {
+  const aboutBtn = document.getElementById('btnAbout');
   const statusEl = document.getElementById('updateStatus');
-  if (!btn || !statusEl) return;
-  btn.disabled = true;
-  btn.textContent = t('btnCheckUpdateBusy');
-  statusEl.textContent = '';
-  try {
-    const res = await api('/api/check-update');
+  if (!res) return;
+  if (aboutBtn) aboutBtn.classList.toggle('btn-update-pulse', !!res.updateAvailable);
+  if (statusEl) {
     if (res.updateAvailable) {
       statusEl.innerHTML = `<a class="update-link" href="${escapeHtml(res.releaseUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('updateAvailable', { latest: res.latestVersion }))}</a>`;
     } else {
       statusEl.innerHTML = `<span class="ok-text">${escapeHtml(t('updateUpToDate', { ver: res.currentVersion }))}</span>`;
     }
+  }
+}
+
+async function handleCheckUpdate(silent = false) {
+  const btn = document.getElementById('btnCheckUpdate');
+  const statusEl = document.getElementById('updateStatus');
+  if (!silent && btn) {
+    btn.disabled = true;
+    btn.textContent = t('btnCheckUpdateBusy');
+  }
+  if (!silent && statusEl) statusEl.textContent = '';
+  try {
+    const res = await api('/api/check-update');
+    applyUpdateIndicator(res);
   } catch (err) {
-    statusEl.innerHTML = `<span class="warn-text">${escapeHtml(t('updateCheckFailed', { msg: err.message }))}</span>`;
+    if (!silent && statusEl) {
+      statusEl.innerHTML = `<span class="warn-text">${escapeHtml(t('updateCheckFailed', { msg: err.message }))}</span>`;
+    }
   } finally {
-    btn.disabled = false;
-    btn.textContent = t('btnCheckUpdate');
+    if (!silent && btn) {
+      btn.disabled = false;
+      btn.textContent = t('btnCheckUpdate');
+    }
   }
 }
 
@@ -2165,7 +2181,7 @@ function bindEvents() {
     });
   }
   const btnCheckUpdate = document.getElementById('btnCheckUpdate');
-  if (btnCheckUpdate) btnCheckUpdate.addEventListener('click', handleCheckUpdate);
+  if (btnCheckUpdate) btnCheckUpdate.addEventListener('click', () => handleCheckUpdate(false));
   document.getElementById('btnRescan').addEventListener('click', () => runFullScan(false));
   document.getElementById('btnScanEverything').addEventListener('click', runScanEverything);
   document.getElementById('btnRestore').addEventListener('click', handleRestoreAll);

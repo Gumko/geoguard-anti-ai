@@ -2007,3 +2007,19 @@ body {
   font-weight: 600;
   text-decoration: underline;
 }
+
+/* Pulsing outline on About button when a newer release is available */
+@keyframes updateOutlinePulse {
+  0%, 100% {
+    border-color: rgba(52, 211, 153, 0.95);
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
+  }
+  50% {
+    border-color: rgba(56, 189, 248, 1);
+    box-shadow: 0 0 0 5px rgba(52, 211, 153, 0);
+  }
+}
+#btnAbout.btn-update-pulse {
+  animation: updateOutlinePulse 1.8s ease-in-out infinite;
+  border-color: rgba(52, 211, 153, 0.95);
+}
