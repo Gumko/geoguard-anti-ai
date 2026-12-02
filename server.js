@@ -1,5 +1,8 @@
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
+const APP_VERSION = '1.0.1';
+const GITHUB_REPO = 'Gumko/geoguard-anti-ai';
 const os = require('os');
 const path = require('path');
 const { execFileSync, spawn } = require('child_process');
@@ -134,7 +137,56 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/meta' && req.method === 'GET') {
-      return sendJson(res, 200, { categories: CATEGORIES, sources: GITHUB_SOURCES, splitServices: SPLIT_SERVICES });
+      return sendJson(res, 200, { version: APP_VERSION, repo: GITHUB_REPO, categories: CATEGORIES, sources: GITHUB_SOURCES, splitServices: SPLIT_SERVICES });
+    }
+
+    if (pathname === '/api/check-update' && req.method === 'GET') {
+      const info = await new Promise((resolve, reject) => {
+        const reqGh = https.get(
+          `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
+          {
+            timeout: 7000,
+            headers: {
+              'User-Agent': `GeoGuard-Anti-AI/${APP_VERSION}`,
+              Accept: 'application/vnd.github+json'
+            }
+          },
+          (resp) => {
+            let raw = '';
+            resp.on('data', (c) => { raw += c; });
+            resp.on('end', () => {
+              if (resp.statusCode !== 200) {
+                return reject(new Error(`GitHub API HTTP ${resp.statusCode}`));
+              }
+              try {
+                const j = JSON.parse(raw);
+                const latestTag = String(j.tag_name || '').trim();
+                const latestClean = latestTag.replace(/^v/i, '');
+                const cmp = (a, b) => {
+                  const pa = String(a).split('.').map((x) => parseInt(x, 10) || 0);
+                  const pb = String(b).split('.').map((x) => parseInt(x, 10) || 0);
+                  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+                    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+                  }
+                  return 0;
+                };
+                resolve({
+                  currentVersion: APP_VERSION,
+                  latestVersion: latestClean || APP_VERSION,
+                  latestTag: latestTag || `v${APP_VERSION}`,
+                  updateAvailable: latestClean ? cmp(latestClean, APP_VERSION) > 0 : false,
+                  releaseUrl: j.html_url || `https://github.com/${GITHUB_REPO}/releases/latest`
+                });
+              } catch (_) {
+                reject(new Error('Invalid GitHub API JSON'));
+              }
+            });
+          }
+        );
+        reqGh.on('error', reject);
+        reqGh.on('timeout', () => { reqGh.destroy(); reject(new Error('GitHub API timeout')); });
+      });
+      return sendJson(res, 200, info);
     }
 
     if (pathname === '/api/ping' && req.method === 'POST') {
@@ -253,17 +305,13 @@ const server = http.createServer(async (req, res) => {
       const osBuild = parseInt((os.release().split('.')[2] || '0'), 10);
       let isAdmin = false;
       try {
-        execFileSync('powershell.exe', [
-          '-NoProfile',
-          '-Command',
-          'exit ([int](-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)))'
-        ], { stdio: 'ignore', windowsHide: true });
+        execFileSync('net.exe', ['session'], { stdio: 'ignore', windowsHide: true });
         isAdmin = true;
       } catch (_) {}
 
       const report = {
         app: 'GeoGuard Anti-AI',
-        version: '1.0.1',
+        version: APP_VERSION,
         generatedAt: new Date().toISOString(),
         runtime: {
           mode: isSea ? 'portable-exe' : 'node',

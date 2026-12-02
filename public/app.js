@@ -2020,6 +2020,28 @@ async function handleExport() {
   }
 }
 
+async function handleCheckUpdate() {
+  const btn = document.getElementById('btnCheckUpdate');
+  const statusEl = document.getElementById('updateStatus');
+  if (!btn || !statusEl) return;
+  btn.disabled = true;
+  btn.textContent = t('btnCheckUpdateBusy');
+  statusEl.textContent = '';
+  try {
+    const res = await api('/api/check-update');
+    if (res.updateAvailable) {
+      statusEl.innerHTML = `<a class="update-link" href="${escapeHtml(res.releaseUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('updateAvailable', { latest: res.latestVersion }))}</a>`;
+    } else {
+      statusEl.innerHTML = `<span class="ok-text">${escapeHtml(t('updateUpToDate', { ver: res.currentVersion }))}</span>`;
+    }
+  } catch (err) {
+    statusEl.innerHTML = `<span class="warn-text">${escapeHtml(t('updateCheckFailed', { msg: err.message }))}</span>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t('btnCheckUpdate');
+  }
+}
+
 async function handleDownloadDebug() {
   try {
     const report = await api('/api/debug-report', {
@@ -2142,6 +2164,8 @@ function bindEvents() {
       }
     });
   }
+  const btnCheckUpdate = document.getElementById('btnCheckUpdate');
+  if (btnCheckUpdate) btnCheckUpdate.addEventListener('click', handleCheckUpdate);
   document.getElementById('btnRescan').addEventListener('click', () => runFullScan(false));
   document.getElementById('btnScanEverything').addEventListener('click', runScanEverything);
   document.getElementById('btnRestore').addEventListener('click', handleRestoreAll);

@@ -414,8 +414,16 @@
       <p class="muted small mb-10" data-i18n="aboutDesc">
         GeoGuard Anti-AI — zero-dependency local open-source tool to audit and selectively block Windows, browser, network, and Desktop/CLI geolocation & telemetry leaks from AI platforms and trackers. Every change is automatically backed up for one-click rollback.
       </p>
+      <div class="about-links-bar">
+        <a href="https://github.com/Gumko/geoguard-anti-ai" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" data-i18n="btnGithubRepo">🐙 GitHub Repository ↗</a>
+        <button id="btnCheckUpdate" type="button" class="btn btn-secondary" data-i18n="btnCheckUpdate">🔄 Check for Updates</button>
+        <span id="updateStatus" class="small"></span>
+      </div>
       <div class="debug-export-bar">
-        <button id="btnDownloadDebug" type="button" class="btn btn-secondary" data-i18n="btnDownloadDebug">🐞 Download Debug Report (No Personal Data)</button>
+        <div class="debug-export-actions">
+          <button id="btnDownloadDebug" type="button" class="btn btn-secondary" data-i18n="btnDownloadDebug">🐞 Download Debug Report (No Personal Data)</button>
+          <a href="https://github.com/Gumko/geoguard-anti-ai/issues/new?template=bug_report.yml" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" data-i18n="btnReportBugGithub">📝 Send Bug Report on GitHub ↗</a>
+        </div>
         <span class="muted small" data-i18n="debugReportHint">Contains only error logs, OS build & rule statuses — IPs, usernames, PC name & MachineGuid are stripped.</span>
       </div>
       <div class="donate-box" id="donateBox">

@@ -1981,3 +1981,29 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* About Modal Quick Links & Update Bar */
+.about-links-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.about-links-bar a.btn,
+.debug-export-actions a.btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+.debug-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.update-link {
+  color: #34d399;
+  font-weight: 600;
+  text-decoration: underline;
+}
