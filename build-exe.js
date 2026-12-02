@@ -89,14 +89,15 @@ const exePath = path.join(DIST, 'GeoGuard-Anti-AI.exe');
 console.log('2/4 Copying Node.js runtime and embedding custom icon...');
 fs.copyFileSync(process.execPath, exePath);
 
-// Render public/logo.svg -> 256x256 PNG -> ICO using Edge headless
+// Use pre-rendered multi-size public/logo.ico if present (instant & CI-safe), otherwise render via Edge headless
+const prebuiltIco = path.join(PUBLIC_DIR, 'logo.ico');
+const logoIcoPath = fs.existsSync(prebuiltIco) ? prebuiltIco : path.join(DIST, 'logo-app.ico');
 const edgeCandidates = [
   path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
   path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe')
 ];
 const edgePath = edgeCandidates.find((p) => fs.existsSync(p));
-const logoIcoPath = path.join(DIST, 'logo-app.ico');
-if (edgePath) {
+if (!fs.existsSync(logoIcoPath) && edgePath) {
   const sizes = [16, 32, 48, 256];
   const svgB64 = fs.readFileSync(path.join(PUBLIC_DIR, 'logo.svg')).toString('base64');
   const pngBuffers = [];
@@ -109,20 +110,24 @@ if (edgePath) {
       `<!DOCTYPE html><html><body style="margin:0;padding:0;width:${sz}px;height:${sz}px;overflow:hidden;background:transparent;"><img src="data:image/svg+xml;base64,${svgB64}" width="${sz}" height="${sz}" style="display:block;" /></body></html>`,
       'utf8'
     );
-    execFileSync(
-      edgePath,
-      [
-        '--headless',
-        '--disable-gpu',
-        '--hide-scrollbars',
-        '--force-device-scale-factor=1',
-        '--default-background-color=00000000',
-        `--window-size=${sz},${sz}`,
-        `--screenshot=${logoPngPath}`,
-        `file:///${logoHtmlPath.replace(/\\/g, '/')}`
-      ],
-      { cwd: ROOT, stdio: 'ignore' }
-    );
+    try {
+      execFileSync(
+        edgePath,
+        [
+          '--headless',
+          '--no-first-run',
+          '--no-sandbox',
+          '--disable-gpu',
+          '--hide-scrollbars',
+          '--force-device-scale-factor=1',
+          '--default-background-color=00000000',
+          `--window-size=${sz},${sz}`,
+          `--screenshot=${logoPngPath}`,
+          `file:///${logoHtmlPath.replace(/\\/g, '/')}`
+        ],
+        { cwd: ROOT, stdio: 'ignore', timeout: 15000 }
+      );
+    } catch (_) {}
     if (fs.existsSync(logoPngPath)) {
       pngBuffers.push({ sz, buf: fs.readFileSync(logoPngPath) });
     }
