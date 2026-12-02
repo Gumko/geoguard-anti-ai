@@ -948,32 +948,6 @@ async function runLiveIpLeakTest(winGeoName, winTimeZoneId) {
     });
   }
 
-  // 5. Timezone mismatch
-  const sysOffsetMin = -new Date().getTimezoneOffset();
-  const sysHours = sysOffsetMin / 60;
-  let ipHours = null;
-  if (ipInfo.utcOffset) {
-    const m = String(ipInfo.utcOffset).match(/([+-])(\d{2}):?(\d{2})/);
-    if (m) {
-      ipHours = (m[1] === '-' ? -1 : 1) * (parseInt(m[2], 10) + parseInt(m[3], 10) / 60);
-    }
-  }
-  if (ipHours !== null && Math.abs(ipHours - sysHours) >= 0.5) {
-    conflicts.push({
-      severity: 'critical',
-      i18nKey: 'tz_leak',
-      params: {
-        ipTz: ipInfo.timezone,
-        ipUtc: `${ipHours >= 0 ? '+' : ''}${ipHours}`,
-        winTz: winTimeZoneId,
-        winUtc: `${sysHours >= 0 ? '+' : ''}${sysHours}`,
-        diff: Math.abs(ipHours - sysHours).toFixed(1).replace(/\.0$/, '')
-      },
-      title: 'Утечка реального региона через часовой пояс!',
-      detail: `Часовой пояс вашего IP: ${ipInfo.timezone} (UTC${ipHours >= 0 ? '+' : ''}${ipHours}), а часовой пояс Windows: ${winTimeZoneId} (UTC${sysHours >= 0 ? '+' : ''}${sysHours}). Сайты и ИИ-сервисы (ChatGPT/Claude) легко видят это расхождение через JavaScript.`
-    });
-  }
-
   return {
     checkedAt: new Date().toISOString(),
     ipInfo,
@@ -1325,14 +1299,16 @@ async function fetchRdapWhois(ip) {
 }
 
 async function fetchRpkiWithRetry(asn, prefix) {
-  const url = `https://stat.ripe.net/data/rpki-validation/data.json?resource=${encodeURIComponent(asn)}&prefix=${encodeURIComponent(prefix)}`;
+  const cleanAsn = String(asn || '').replace(/^AS/i, '').trim();
+  if (!cleanAsn || !prefix) return 'error';
+  const url = `https://stat.ripe.net/data/rpki-validation/data.json?resource=${encodeURIComponent(cleanAsn)}&prefix=${encodeURIComponent(prefix)}`;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetchJson(url, 10000);
-      if (res && res.data && res.data.status) return res.data.status;
+      if (res && res.data && res.data.status) return String(res.data.status).toLowerCase();
     } catch (_) {}
   }
-  return 'unknown';
+  return 'error';
 }
 
 async function fetchBgpTopology(ip) {
@@ -1343,9 +1319,9 @@ async function fetchBgpTopology(ip) {
     const asns = Array.isArray(netInfo.data.asns) ? netInfo.data.asns : [];
     const primaryAsn = asns[0] || '';
 
-    const [routing, rpkiStatus, asnOverview, asnNeighbours] = await Promise.all([
+    const [routing, initialRpki, asnOverview, asnNeighbours] = await Promise.all([
       fetchJson(`https://stat.ripe.net/data/routing-status/data.json?resource=${encodeURIComponent(prefix)}`, 10000).catch(() => null),
-      primaryAsn ? fetchRpkiWithRetry(primaryAsn, prefix) : Promise.resolve('unknown'),
+      primaryAsn ? fetchRpkiWithRetry(primaryAsn, prefix) : Promise.resolve('error'),
       primaryAsn
         ? fetchJson(`https://stat.ripe.net/data/as-overview/data.json?resource=AS${encodeURIComponent(primaryAsn)}`, 8000).catch(() => null)
         : Promise.resolve(null),
@@ -1353,6 +1329,15 @@ async function fetchBgpTopology(ip) {
         ? fetchJson(`https://stat.ripe.net/data/asn-neighbours/data.json?resource=AS${encodeURIComponent(primaryAsn)}`, 8000).catch(() => null)
         : Promise.resolve(null)
     ]);
+
+    // If multi-origin AS (MOAS) and primary ASN returned unknown/error, check secondary ASN as well
+    let rpkiStatus = initialRpki;
+    if ((rpkiStatus === 'unknown' || rpkiStatus === 'error') && asns.length > 1) {
+      const altStatus = await fetchRpkiWithRetry(asns[1], prefix);
+      if (altStatus === 'valid' || altStatus.startsWith('invalid')) {
+        rpkiStatus = altStatus;
+      }
+    }
 
     const vis = routing && routing.data && routing.data.visibility && routing.data.visibility.v4
       ? routing.data.visibility.v4

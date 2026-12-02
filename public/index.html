@@ -134,9 +134,9 @@
             <span class="diag-hint" data-i18n="envLocaleHint">Read via Intl / GetUserDefaultLocaleName</span>
           </div>
           <div class="diag-item">
-            <span class="diag-title" data-i18n="envCountryCurr">Windows Country & Currency</span>
+            <span class="diag-title" data-i18n="envCountryCurr">Windows Country, Currency & Timezone</span>
             <strong id="envCountryCurr">—</strong>
-            <span class="diag-hint" data-i18n="envCountryCurrHint">Currency symbol and number format reveal country</span>
+            <span class="diag-hint" data-i18n="envCountryCurrHint">Currency symbol, number format & timezone reveal country</span>
           </div>
           <div class="diag-item">
             <span class="diag-title" data-i18n="envDeviceRegion">Device Setup Region</span>
@@ -207,6 +207,7 @@
 
     <!-- ==================== TAB 2: BROWSERS ==================== -->
     <section id="panel-browsers" class="tab-panel hidden">
+      <div id="browserLangConflictBox" class="hidden mb-16"></div>
       <div class="two-col-panels">
         <div class="card">
           <div class="section-head">
@@ -219,15 +220,12 @@
         <div class="card">
           <div class="section-head">
             <h3 data-i18n="fpBoxTitle">🔬 What Websites (claude.ai / chatgpt.com) See Right Now</h3>
-            <button id="btnWebRtcTest" class="btn-xs" data-i18n="btnWebRtc">⚡ WebRTC Test</button>
           </div>
           <div class="diag-stack" id="browserFingerprintBox">
-            <div class="kv-row"><span data-i18n="fpTz">JS Timezone (Intl):</span><strong id="fpTimezone">—</strong></div>
-            <div class="kv-row"><span data-i18n="fpLang">Browser Languages & Date:</span><strong id="fpLanguages">—</strong></div>
+            <div class="kv-row"><span data-i18n="fpLang">Browser Languages:</span><strong id="fpLanguages">—</strong></div>
             <div class="kv-row"><span data-i18n="fpHw">Hardware (CPU / Screen):</span><strong id="fpHardware">—</strong></div>
             <div class="kv-row"><span data-i18n="fpGpu">WebGL GPU / Canvas Hash:</span><strong id="fpGpu">—</strong></div>
             <div class="kv-row"><span data-i18n="fpGeo">Geolocation API:</span><strong id="fpGeoPerm">—</strong></div>
-            <div class="kv-row"><span data-i18n="fpWebRtc">WebRTC Multi-STUN (Google/CF/Twilio):</span><strong id="fpWebRtc" data-i18n="fpWebRtcIdle">Click «WebRTC Test»</strong></div>
           </div>
         </div>
       </div>
@@ -244,11 +242,6 @@
           <span id="lastScanned" class="muted small"></span>
         </div>
         <div class="diag-grid">
-          <div class="diag-item">
-            <span class="diag-title" data-i18n="netGeo">OS & Region (GeoID)</span>
-            <strong id="diagGeo">—</strong>
-            <span class="diag-hint" id="diagOs">—</span>
-          </div>
           <div class="diag-item">
             <span class="diag-title" data-i18n="netBssid">Wi-Fi BSSID (Nearby Routers)</span>
             <strong id="diagBssid">—</strong>

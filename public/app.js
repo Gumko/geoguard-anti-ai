@@ -153,6 +153,10 @@ window.onGeoGuardLangChange = () => {
   detectBrowserFingerprint();
   renderSources();
   renderSplitTable();
+  if (state.lastServicesRes) {
+    renderServicesResults();
+  }
+  renderBrowserLangConflict();
   refreshServiceTips();
   if (state.scan) {
     renderAll();
@@ -301,10 +305,11 @@ function renderDashboard() {
 }
 
 function renderTabCounters() {
+  if (!state.scan) return;
   const rules = (state.scan.rules || []).filter(isRuleApplicable);
   const counts = {
-    system: rules.filter((r) => r.tab === 'system' && r.status !== 'protected').length,
-    browsers: rules.filter((r) => r.tab === 'browsers' && r.status !== 'protected').length,
+    system: rules.filter((r) => r.tab === 'system' && r.status !== 'protected').length + (state.systemEnvWarnCount || 0),
+    browsers: rules.filter((r) => r.tab === 'browsers' && r.status !== 'protected').length + (state.browserWarnCount || 0),
     network: rules.filter((r) => r.tab === 'network' && r.status !== 'protected').length
   };
 
@@ -443,11 +448,30 @@ function renderAiAndHistory() {
     }
   };
 
+  const COUNTRY_UTC_RANGES = {
+    NL: [1, 2], DE: [1, 2], FR: [1, 2], ES: [1, 2], IT: [1, 2], BE: [1, 2], AT: [1, 2],
+    CH: [1, 2], PL: [1, 2], CZ: [1, 2], SK: [1, 2], HU: [1, 2], SE: [1, 2], NO: [1, 2],
+    DK: [1, 2], HR: [1, 2], SI: [1, 2], LU: [1, 2], MT: [1, 2], RS: [1, 2],
+    GB: [0, 1], IE: [0, 1], PT: [0, 1], IS: [0, 0],
+    FI: [2, 3], EE: [2, 3], LV: [2, 3], LT: [2, 3], GR: [2, 3], RO: [2, 3], BG: [2, 3],
+    CY: [2, 3], UA: [2, 3], MD: [2, 3], IL: [2, 3],
+    TR: [3, 3], GE: [4, 4], AM: [4, 4], AE: [4, 4], KZ: [5, 5], IN: [5.5, 5.5],
+    SG: [8, 8], HK: [8, 8], TW: [8, 8], JP: [9, 9], KR: [9, 9], AU: [8, 11],
+    US: [-10, -4], CA: [-8, -2.5], MX: [-8, -5], BR: [-5, -2], AR: [-3, -3],
+    RU: [2, 12], BY: [3, 3], CN: [8, 8]
+  };
+  const RESTRICTED_TZ_RE = /(Moscow|Russian|Kaliningrad|Samara|Yekaterinburg|Omsk|Krasnoyarsk|Irkutsk|Yakutsk|Vladivostok|Magadan|Kamchatka|Minsk|Belarus|Shanghai|Chongqing|Urumqi|China Standard|Tehran|Iran|Pyongyang|North Korea|Damascus|Syria|Havana|Cuba|Caracas|Venezuela|Kabul|Afghanistan)/i;
+
   const cc = (fp.countryCode || '').toUpperCase();
   const curr = (fp.currency || '').trim();
+  const jsTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; } })();
+  const winTzId = (state.scan && state.scan.diagnostics && state.scan.diagnostics.timeZoneId) || jsTz;
+  const sysHours = -new Date().getTimezoneOffset() / 60;
+  const sysUtcLabel = `UTC${sysHours >= 0 ? '+' : ''}${sysHours}`;
   const cEl = document.getElementById('envCountryCurr');
-  cEl.innerHTML = `${flagHtml(cc)}${escapeHtml(fp.country || cc || '—')}${cc ? ` (${escapeHtml(cc)})` : ''} • ${escapeHtml(curr || '—')}`;
+  cEl.innerHTML = `${flagHtml(cc)}${escapeHtml(fp.country || cc || '—')}${cc ? ` (${escapeHtml(cc)})` : ''} • ${escapeHtml(curr || '—')} • ${escapeHtml(sysUtcLabel)}${winTzId ? ` (${escapeHtml(winTzId)})` : ''}`;
   const countryWarns = [];
+  let tzDanger = false;
   if (curr) {
     const isRestrictedCurr = RESTRICTED_CURRENCIES.some((rc) => curr.toLowerCase() === rc.toLowerCase()) || ((curr === '¥' || curr === '￥') && cc !== 'JP');
     if (isRestrictedCurr) {
@@ -458,7 +482,40 @@ function renderAiAndHistory() {
       countryWarns.push(t('currMismatchWarn', { curr, cc, exp: expectedList[0] }));
     }
   }
-  applyRegionHighlight(cEl, cc, getRestrictedAiPlatforms(cc), countryWarns, t('fixCountryCurrTip'));
+  if (RESTRICTED_TZ_RE.test(winTzId) || RESTRICTED_TZ_RE.test(jsTz)) {
+    tzDanger = true;
+    countryWarns.push(t('tzRestrictedWarn', { tz: winTzId || jsTz }));
+  }
+  const tzRange = COUNTRY_UTC_RANGES[cc];
+  if (tzRange && (sysHours < tzRange[0] - 0.1 || sysHours > tzRange[1] + 0.1)) {
+    tzDanger = true;
+    const fmtUtc = (h) => `UTC${h >= 0 ? '+' : ''}${h}`;
+    const expStr = tzRange[0] === tzRange[1] ? fmtUtc(tzRange[0]) : `${fmtUtc(tzRange[0])}..${fmtUtc(tzRange[1])}`;
+    countryWarns.push(t('tzCountryMismatchWarn', { winUtc: sysUtcLabel, cc, exp: expStr }));
+  }
+  if (state.lastExitIp && state.lastExitIp.utcOffset) {
+    const m = String(state.lastExitIp.utcOffset).match(/([+-])(\d{2}):?(\d{2})/);
+    if (m) {
+      const ipHours = (m[1] === '-' ? -1 : 1) * (parseInt(m[2], 10) + parseInt(m[3], 10) / 60);
+      if (Math.abs(ipHours - sysHours) >= 0.5) {
+        tzDanger = true;
+        const ipUtcLabel = `UTC${ipHours >= 0 ? '+' : ''}${ipHours}`;
+        countryWarns.push(t('tzMismatchWarn', { winUtc: sysUtcLabel, ipTz: state.lastExitIp.timezone || '—', ipUtc: ipUtcLabel }));
+      }
+    }
+  }
+  const combinedCountryTip = tzDanger ? `${t('fixTzTip')}\n${t('fixCountryCurrTip')}` : t('fixCountryCurrTip');
+  applyRegionHighlight(cEl, cc, getRestrictedAiPlatforms(cc), countryWarns, combinedCountryTip);
+  const cCard = cEl.closest('.diag-item');
+  if (cCard) {
+    cCard.classList.toggle('danger-pulse', tzDanger);
+    if (tzDanger) {
+      cEl.style.color = '#f87171';
+      cCard.setAttribute('data-tip', combinedCountryTip);
+    } else {
+      cCard.removeAttribute('data-tip');
+    }
+  }
 
   const drc = (fp.deviceRegionCode || '').toUpperCase();
   const drEl = document.getElementById('envDeviceRegion');
@@ -509,6 +566,14 @@ function renderAiAndHistory() {
   }
   const mgEl = document.getElementById('envMachineGuid');
   if (mgEl) mgEl.textContent = fp.machineGuid || '—';
+
+  const drHasWarn = !!((drc || fp.deviceRegionId != null) && (getRestrictedAiPlatforms(drc).length > 0 || (drc && cc && drc !== cc)));
+  const countryHasWarn = getRestrictedAiPlatforms(cc).length > 0 || countryWarns.length > 0 || tzDanger;
+  const proxyHasWarn = !!(fp.winProxyEnabled || pEnv.length > 0);
+  state.systemEnvWarnCount = (localeRestricted.length > 0 ? 1 : 0) + (countryHasWarn ? 1 : 0) + (drHasWarn ? 1 : 0) + (proxyHasWarn ? 1 : 0);
+
+  renderBrowserLangConflict();
+  renderTabCounters();
 
   const secEl = document.getElementById('aiSecurityList');
   const sec = (state.aiAudit && state.aiAudit.aiSecurity) || {};
@@ -637,16 +702,10 @@ function renderInstalledBrowsers() {
 }
 
 function detectBrowserFingerprint() {
-  try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || t('fpTzUnknown');
-    const offsetMin = -new Date().getTimezoneOffset();
-    const offsetHrs = offsetMin / 60;
-    document.getElementById('fpTimezone').textContent = `${tz} (UTC${offsetHrs >= 0 ? '+' : ''}${offsetHrs})`;
-  } catch (_) {}
-
   const langs = (navigator.languages || [navigator.language]).join(', ');
   const sampleDate = new Date().toLocaleDateString();
-  document.getElementById('fpLanguages').textContent = `${langs} • ${t('fpDatePrefix')} ${sampleDate}`;
+  document.getElementById('fpLanguages').textContent = langs;
+  renderBrowserLangConflict();
 
   const cores = navigator.hardwareConcurrency || '?';
   const mem = navigator.deviceMemory ? `${navigator.deviceMemory} ${t('fpGbRam')}` : '';
@@ -753,8 +812,10 @@ function renderNetworkDiagnostics() {
   const locLocale = curLang === 'zh' ? 'zh-CN' : (curLang === 'en' ? 'en-US' : 'ru-RU');
 
   document.getElementById('lastScanned').textContent = t('netUpdatedAt', { time: new Date(state.scan.scannedAt).toLocaleTimeString(locLocale) });
-  document.getElementById('diagGeo').innerHTML = `${flagHtml(d.geoName)}${escapeHtml(d.geoName || '—')} (GeoID: ${escapeHtml(d.geoNation || '—')}) • ${escapeHtml(d.timeZoneId || '—')}`;
-  document.getElementById('diagOs').textContent = `${d.osCaption || 'Windows'} (${t('netOsBuild', { build: d.osBuild || '—' })})`;
+  const diagGeoEl = document.getElementById('diagGeo');
+  if (diagGeoEl) diagGeoEl.innerHTML = `${flagHtml(d.geoName)}${escapeHtml(d.geoName || '—')} (GeoID: ${escapeHtml(d.geoNation || '—')}) • ${escapeHtml(d.timeZoneId || '—')}`;
+  const diagOsEl = document.getElementById('diagOs');
+  if (diagOsEl) diagOsEl.textContent = `${d.osCaption || 'Windows'} (${t('netOsBuild', { build: d.osBuild || '—' })})`;
 
   // Cache
   const cache = d.lfsvcCache || { fileCount: 0, totalBytes: 0 };
@@ -1396,6 +1457,15 @@ async function handleIpDeepCheck() {
       </div>
     `;
 
+    const rawRpki = String((r.bgp && r.bgp.rpkiStatus) || 'error').toLowerCase();
+    const rpkiMeta = rawRpki === 'valid'
+      ? { color: '#34d399', label: t('rpkiValid'), tip: t('rpkiTipValid') }
+      : rawRpki.startsWith('invalid')
+        ? { color: '#f87171', label: t('rpkiInvalid'), tip: t('rpkiTipInvalid') }
+        : rawRpki === 'unknown'
+          ? { color: '#facc15', label: t('rpkiNotFound'), tip: t('rpkiTipNotFound') }
+          : { color: '#94a3b8', label: t('rpkiError'), tip: t('rpkiTipError') };
+
     const asnBgpHtml = `
       <div class="sub-box">
         <span class="diag-title">${escapeHtml(t('asnBgpTitle'))}</span>
@@ -1410,9 +1480,9 @@ async function handleIpDeepCheck() {
             <strong class="ip-mono">${escapeHtml((r.bgp && r.bgp.prefix) || r.asn.route || '—')}</strong>
             <span class="diag-hint">${r.bgp && r.bgp.risPeersSeeing != null ? escapeHtml(t('asnPeersSeeing', { seeing: r.bgp.risPeersSeeing, total: r.bgp.risPeersTotal })) : escapeHtml(t('asnGlobalTable'))}</span>
           </div>
-          <div class="diag-item">
+          <div class="diag-item" data-tip="${escapeHtml(rpkiMeta.tip)}">
             <span class="diag-title">${escapeHtml(t('asnRpkiTitle'))}</span>
-            <strong style="color:${r.bgp && r.bgp.rpkiStatus === 'valid' ? '#34d399' : (r.bgp && r.bgp.rpkiStatus === 'invalid' ? '#f87171' : '#facc15')}">${escapeHtml(String((r.bgp && r.bgp.rpkiStatus) || 'unknown').toUpperCase())}</strong>
+            <strong style="color:${rpkiMeta.color}">${escapeHtml(rpkiMeta.label)}</strong>
             <span class="diag-hint">${r.bgp && r.bgp.firstSeen ? escapeHtml(t('asnFirstSeen', { date: r.bgp.firstSeen.slice(0, 10) })) : escapeHtml(t('asnRpkiHint'))}</span>
           </div>
           <div class="diag-item">
@@ -1643,6 +1713,51 @@ const COUNTRY_LANGS = {
   RU: ['ru'], BY: ['be', 'ru']
 };
 
+function renderBrowserLangConflict(ipObj) {
+  const box = document.getElementById('browserLangConflictBox');
+  const fpLangEl = document.getElementById('fpLanguages');
+  const fpLangRow = fpLangEl ? fpLangEl.closest('.kv-row') : null;
+  if (!box) return;
+  const ip = ipObj || state.lastExitIp;
+  const winFp = (state.aiAudit && state.aiAudit.envFingerprint) || {};
+  const fromIp = !!(ip && ip.countryCode);
+  const targetCC = (fromIp ? ip.countryCode : (winFp.countryCode || '')).toUpperCase();
+  const targetCountry = fromIp ? (ip.country || targetCC) : (winFp.country || targetCC);
+  const expectedLangs = COUNTRY_LANGS[targetCC];
+  const localLangs = Array.from(navigator.languages || [navigator.language || '']).filter(Boolean);
+  const baseLangs = localLangs.map((l) => l.toLowerCase().split('-')[0]);
+  let mismatch = false;
+  if (expectedLangs && baseLangs.length > 0) {
+    const primaryMatches = expectedLangs.includes(baseLangs[0]);
+    const anyMatches = expectedLangs.some((el) => baseLangs.includes(el));
+    mismatch = !primaryMatches || !anyMatches;
+  }
+  if (mismatch) {
+    const tipText = buildServiceTip('lang');
+    const title = fromIp ? t('conflictLangTitle', { cc: targetCC }) : t('conflictLangWinTitle', { cc: targetCC });
+    const detail = fromIp
+      ? t('conflictLangDetail', { local: localLangs.join(', '), country: targetCountry, expected: expectedLangs.join(' / ') })
+      : t('conflictLangWinDetail', { local: localLangs.join(', '), country: targetCountry, expected: expectedLangs.join(' / ') });
+    box.innerHTML = `<div class="conflict-box danger-pulse" data-tip-kind="lang" data-tip="${escapeHtml(tipText)}"><strong>⚠️ ${escapeHtml(title)}</strong>${escapeHtml(detail)}</div>`;
+    box.classList.remove('hidden');
+    if (fpLangEl) fpLangEl.style.color = '#f87171';
+    if (fpLangRow) {
+      fpLangRow.classList.add('danger-pulse');
+      fpLangRow.setAttribute('data-tip', tipText);
+    }
+  } else {
+    box.innerHTML = '';
+    box.classList.add('hidden');
+    if (fpLangEl) fpLangEl.style.color = '';
+    if (fpLangRow) {
+      fpLangRow.classList.remove('danger-pulse');
+      fpLangRow.removeAttribute('data-tip');
+    }
+  }
+  state.browserWarnCount = mismatch ? 1 : 0;
+  renderTabCounters();
+}
+
 async function handleServicesCheck() {
   const btn = document.getElementById('btnRunServicesCheck');
   const verdictEl = document.getElementById('svcVerdictBox');
@@ -1677,12 +1792,32 @@ async function handleServicesCheck() {
     state.splitBusy.clear();
     renderSplitTable();
 
-    const ip = res.ipInfo || {};
-    const conflicts = res.conflicts || [];
-    const purity = res.purity || { level: 'unknown', label: '—', tags: [] };
-    const dnsList = Array.isArray(res.liveDnsList) ? res.liveDnsList : (res.liveDns ? [res.liveDns] : []);
-    const cfNodes = Array.isArray(res.cloudflareNodes) ? res.cloudflareNodes : [];
-    const purityColor = purity.level === 'clean' ? '#34d399' : (purity.level === 'high_risk' ? '#f87171' : '#facc15');
+    state.lastServicesRes = res;
+    state.lastWebRtcRes = webrtcRes;
+    renderServicesResults();
+  } catch (err) {
+    state.splitBusy.clear();
+    renderSplitTable();
+    showToast(t('toastServicesCheckErr', { msg: err.message }), 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t('btnRunServices');
+  }
+}
+
+function renderServicesResults() {
+  const res = state.lastServicesRes;
+  const webrtcRes = state.lastWebRtcRes || { blocked: false, publicIps: [], localIps: [] };
+  if (!res) return;
+  const verdictEl = document.getElementById('svcVerdictBox');
+  const rootEl = document.getElementById('servicesResultsRoot');
+
+  const ip = res.ipInfo || {};
+  const conflicts = [...(res.conflicts || [])];
+  const purity = res.purity || { level: 'unknown', label: '—', tags: [] };
+  const dnsList = Array.isArray(res.liveDnsList) ? res.liveDnsList : (res.liveDns ? [res.liveDns] : []);
+  const cfNodes = Array.isArray(res.cloudflareNodes) ? res.cloudflareNodes : [];
+  const purityColor = purity.level === 'clean' ? '#34d399' : (purity.level === 'high_risk' ? '#f87171' : '#facc15');
 
     // Evaluate WebRTC UDP vs primary exit IP
     const mainIp = res.ipv4Only || ip.ip || '';
@@ -1722,23 +1857,10 @@ async function handleServicesCheck() {
       `;
     }
 
-    // Evaluate Browser Languages vs Exit IP Country
-    const ipCC = (ip.countryCode || '').toUpperCase();
-    const expectedLangs = COUNTRY_LANGS[ipCC];
-    const localLangs = Array.from(navigator.languages || [navigator.language || '']).filter(Boolean);
-    if (expectedLangs && localLangs.length > 0) {
-      const baseLangs = localLangs.map((l) => l.toLowerCase().split('-')[0]);
-      const primaryMatches = expectedLangs.includes(baseLangs[0]);
-      const anyMatches = expectedLangs.some((el) => baseLangs.includes(el));
-      if (!primaryMatches || !anyMatches) {
-        conflicts.push({
-          severity: 'high',
-          i18nKey: 'lang',
-          title: t('conflictLangTitle', { cc: ipCC }),
-          detail: t('conflictLangDetail', { local: localLangs.join(', '), country: ip.country || ipCC, expected: expectedLangs.join(' / ') })
-        });
-      }
-    }
+    // Save exit IP for cross-tab checks (System timezone card & Browsers language banner)
+    state.lastExitIp = ip;
+    if (state.scan) renderAiAndHistory();
+    renderBrowserLangConflict(ip);
 
     const detectConflictKind = (c) => {
       if (c.i18nKey === 'webrtc') return 'webrtc';
@@ -1822,14 +1944,6 @@ async function handleServicesCheck() {
     }).join('');
 
     rootEl.classList.remove('hidden');
-  } catch (err) {
-    state.splitBusy.clear();
-    renderSplitTable();
-    showToast(t('toastServicesCheckErr', { msg: err.message }), 'error');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = t('btnRunServices');
-  }
 }
 
 function renderExifResult(res) {
@@ -2221,7 +2335,8 @@ function bindEvents() {
       handleScanExifFiles(e.target.files);
     }
   });
-  document.getElementById('btnWebRtcTest').addEventListener('click', runWebRtcTest);
+  const btnWebRtc = document.getElementById('btnWebRtcTest');
+  if (btnWebRtc) btnWebRtc.addEventListener('click', runWebRtcTest);
 
   const aboutModal = document.getElementById('aboutModal');
   document.getElementById('btnAbout').addEventListener('click', () => aboutModal.classList.remove('hidden'));

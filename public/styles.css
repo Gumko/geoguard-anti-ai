@@ -2023,3 +2023,9 @@ body {
   animation: updateOutlinePulse 1.8s ease-in-out infinite;
   border-color: rgba(52, 211, 153, 0.95);
 }
+
+.danger-pulse {
+  border-color: rgba(248, 113, 113, 0.9) !important;
+  background: rgba(239, 68, 68, 0.11) !important;
+  animation: vulnBorderPulse 1.6s ease-in-out infinite;
+}
