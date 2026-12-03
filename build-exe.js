@@ -185,13 +185,25 @@ if (!fs.existsSync(logoIcoPath) && edgePath) {
   }
 }
 
+function execNpxWithRetry(npxArgs, label, maxAttempts = 3) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      execFileSync('cmd.exe', ['/c', 'npx.cmd', '--yes', ...npxArgs], {
+        cwd: ROOT,
+        stdio: 'inherit'
+      });
+      return;
+    } catch (err) {
+      if (attempt >= maxAttempts) throw err;
+      console.warn(`   [${label}] Attempt ${attempt}/${maxAttempts} failed (${err.message}), retrying in 4s...`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);
+    }
+  }
+}
+
 console.log('3/4 Injecting SEA blob with postject...');
-execFileSync(
-  'cmd.exe',
+execNpxWithRetry(
   [
-    '/c',
-    'npx.cmd',
-    '--yes',
     'postject',
     exePath,
     'NODE_SEA_BLOB',
@@ -200,20 +212,13 @@ execFileSync(
     'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2',
     '--overwrite'
   ],
-  {
-    cwd: ROOT,
-    stdio: 'inherit'
-  }
+  'postject'
 );
 
 if (fs.existsSync(logoIcoPath)) {
   console.log('4/4 Applying custom icon & version metadata with resedit-cli...');
-  execFileSync(
-    'cmd.exe',
+  execNpxWithRetry(
     [
-      '/c',
-      'npx.cmd',
-      '--yes',
       'resedit-cli',
       '--in', exePath,
       '--out', exePath,
@@ -226,7 +231,7 @@ if (fs.existsSync(logoIcoPath)) {
       '--file-version', '1.0.3.0',
       '--original-filename', 'GeoGuard-Anti-AI.exe'
     ],
-    { cwd: ROOT, stdio: 'inherit' }
+    'resedit-cli'
   );
 }
 
