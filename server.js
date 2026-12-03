@@ -1,7 +1,7 @@
 const http = require('http');
 const https = require('https');
 const fs = require('fs');
-const APP_VERSION = '1.0.2';
+const APP_VERSION = '1.0.2.1';
 const GITHUB_REPO = 'Gumko/geoguard-anti-ai';
 const os = require('os');
 const path = require('path');
@@ -127,6 +127,16 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
     pathname = url.pathname;
+
+    if (isShuttingDown) {
+      res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Server shutting down');
+    }
+
+    // Any real request (including /api/meta probe from a relaunched instance or GET /) cancels pending shutdown
+    if (pathname !== '/api/window-closing') {
+      markClientAlive();
+    }
 
     // Reject cross-origin POST requests to localhost (CSRF protection)
     if (req.method === 'POST') {
@@ -438,8 +448,10 @@ function isGeoGuardRunningOnPort(port) {
 let hasSeenClient = false;
 let lastPingAt = Date.now();
 let shutdownTimer = null;
+let isShuttingDown = false;
 
 function markClientAlive() {
+  if (isShuttingDown) return;
   hasSeenClient = true;
   lastPingAt = Date.now();
   if (shutdownTimer) {
@@ -453,6 +465,7 @@ function scheduleShutdownIfClosed() {
   if (shutdownTimer) clearTimeout(shutdownTimer);
   shutdownTimer = setTimeout(() => {
     if (Date.now() - lastPingAt >= 3500) {
+      isShuttingDown = true;
       server.close(() => process.exit(0));
       setTimeout(() => process.exit(0), 500);
     }
@@ -464,6 +477,7 @@ function scheduleShutdownIfClosed() {
 if (isSea && !process.argv.includes('--no-browser')) {
   setInterval(() => {
     if (hasSeenClient && Date.now() - lastPingAt > 300000) {
+      isShuttingDown = true;
       server.close(() => process.exit(0));
       setTimeout(() => process.exit(0), 500);
     }
@@ -475,6 +489,7 @@ ensureAdminIfPortable();
 const MAX_PORT = PORT + 20;
 let candidatePort = PORT;
 let usedEphemeral = false;
+let retriedSamePort = false;
 
 server.on('error', async (err) => {
   if (err && err.code === 'EADDRINUSE') {
@@ -483,6 +498,13 @@ server.on('error', async (err) => {
       setTimeout(() => process.exit(0), 400);
       return;
     }
+    // If the previous instance was mid-shutdown, wait briefly and retry the same port once
+    if (!retriedSamePort) {
+      retriedSamePort = true;
+      setTimeout(() => server.listen(candidatePort, HOST), 450);
+      return;
+    }
+    retriedSamePort = false;
     if (candidatePort < MAX_PORT) {
       candidatePort++;
       server.listen(candidatePort, HOST);

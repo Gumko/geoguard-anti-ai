@@ -174,49 +174,80 @@ function setScanBanner(active, text = '') {
   if (label && text) label.textContent = text;
 }
 
+let activeWinScanPromise = null;
+let activeScanAllPromise = null;
+
 async function runFullScan(fromScanAll = false) {
+  // Reuse in-flight Windows scan instead of firing two parallel PowerShell scans that contend/timeout
+  if (activeWinScanPromise) {
+    return activeWinScanPromise;
+  }
   const btn = document.getElementById('btnRescan');
   btn.disabled = true;
   btn.classList.add('is-loading');
   btn.textContent = t('btnScanWinBusy');
-  if (!fromScanAll) setScanBanner(true, t('scanningWinBanner'));
-  try {
-    const [scan, aiAudit, browsersRes, netDeep] = await Promise.all([
-      api('/api/scan'),
-      api('/api/ai-audit').catch(() => ({ aiApps: [], locationHistory: [] })),
-      api('/api/browsers').catch(() => ({ browsers: [] })),
-      api('/api/network-deep').catch(() => null)
-    ]);
-    state.scan = scan;
-    state.aiAudit = aiAudit;
-    state.browsers = browsersRes.browsers || [];
-    state.networkDeep = netDeep;
-    renderAll();
-  } catch (err) {
-    showToast(err.message, 'error');
-  } finally {
-    btn.disabled = false;
-    btn.classList.remove('is-loading');
-    btn.textContent = t('btnScanWin');
-    if (!fromScanAll) setScanBanner(false);
-  }
+  if (!fromScanAll && !activeScanAllPromise) setScanBanner(true, t('scanningWinBanner'));
+
+  activeWinScanPromise = (async () => {
+    try {
+      const [scan, aiAudit, browsersRes, netDeep] = await Promise.all([
+        api('/api/scan'),
+        api('/api/ai-audit').catch(() => null),
+        api('/api/browsers').catch(() => null),
+        api('/api/network-deep').catch(() => null)
+      ]);
+      state.scan = scan;
+      if (aiAudit && (aiAudit.envFingerprint || Array.isArray(aiAudit.aiApps))) {
+        state.aiAudit = aiAudit;
+      } else if (!state.aiAudit) {
+        state.aiAudit = { aiApps: [], locationHistory: [] };
+      }
+      if (browsersRes && Array.isArray(browsersRes.browsers)) {
+        state.browsers = browsersRes.browsers;
+      }
+      if (netDeep) {
+        state.networkDeep = netDeep;
+      }
+      renderAll();
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      activeWinScanPromise = null;
+      btn.classList.remove('is-loading');
+      btn.textContent = t('btnScanWin');
+      if (!activeScanAllPromise) {
+        btn.disabled = false;
+        setScanBanner(false);
+      }
+    }
+  })();
+  return activeWinScanPromise;
 }
 
 async function runScanEverything() {
-  const btn = document.getElementById('btnScanEverything');
-  btn.disabled = true;
-  btn.classList.add('is-loading');
-  btn.textContent = t('btnScanAllBusy');
+  if (activeScanAllPromise) return activeScanAllPromise;
+  const btnAll = document.getElementById('btnScanEverything');
+  const btnWin = document.getElementById('btnRescan');
+  btnAll.disabled = true;
+  btnAll.classList.add('is-loading');
+  btnAll.textContent = t('btnScanAllBusy');
+  if (btnWin) btnWin.disabled = true;
   setScanBanner(true, t('scanningAllBanner'));
-  try {
-    await runFullScan(true);
-    await handleServicesCheck();
-  } finally {
-    btn.disabled = false;
-    btn.classList.remove('is-loading');
-    btn.textContent = t('btnScanAll');
-    setScanBanner(false);
-  }
+
+  activeScanAllPromise = (async () => {
+    try {
+      await runFullScan(true);
+      await handleServicesCheck();
+    } finally {
+      activeScanAllPromise = null;
+      btnAll.disabled = false;
+      btnAll.classList.remove('is-loading');
+      btnAll.textContent = t('btnScanAll');
+      if (btnWin) btnWin.disabled = false;
+      setScanBanner(false);
+    }
+  })();
+  return activeScanAllPromise;
 }
 
 function renderAll() {

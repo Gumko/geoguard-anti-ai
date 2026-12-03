@@ -222,8 +222,8 @@ if (fs.existsSync(logoIcoPath)) {
       '--icon', `1,${logoIcoPath}`,
       '--product-name', 'GeoGuard Anti-AI',
       '--file-description', 'GeoGuard Anti-AI',
-      '--product-version', '1.0.2.0',
-      '--file-version', '1.0.2.0',
+      '--product-version', '1.0.2.1',
+      '--file-version', '1.0.2.1',
       '--original-filename', 'GeoGuard-Anti-AI.exe'
     ],
     { cwd: ROOT, stdio: 'inherit' }
