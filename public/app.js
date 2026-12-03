@@ -157,6 +157,10 @@ window.onGeoGuardLangChange = () => {
     renderServicesResults();
   }
   renderBrowserLangConflict();
+  if (state.activeBannerKey) {
+    const label = document.getElementById('scanProgressText');
+    if (label) label.textContent = t(state.activeBannerKey);
+  }
   refreshServiceTips();
   if (state.scan) {
     renderAll();
@@ -165,7 +169,8 @@ window.onGeoGuardLangChange = () => {
   }
 };
 
-function setScanBanner(active, text = '') {
+function setScanBanner(active, text = '', i18nKey = '') {
+  state.activeBannerKey = active ? i18nKey : '';
   const topBar = document.getElementById('topProgressBar');
   const banner = document.getElementById('scanProgressBanner');
   const label = document.getElementById('scanProgressText');
@@ -186,7 +191,7 @@ async function runFullScan(fromScanAll = false) {
   btn.disabled = true;
   btn.classList.add('is-loading');
   btn.textContent = t('btnScanWinBusy');
-  if (!fromScanAll && !activeScanAllPromise) setScanBanner(true, t('scanningWinBanner'));
+  if (!fromScanAll && !activeScanAllPromise) setScanBanner(true, t('scanningWinBanner'), 'scanningWinBanner');
 
   activeWinScanPromise = (async () => {
     try {
@@ -232,7 +237,7 @@ async function runScanEverything() {
   btnAll.classList.add('is-loading');
   btnAll.textContent = t('btnScanAllBusy');
   if (btnWin) btnWin.disabled = true;
-  setScanBanner(true, t('scanningAllBanner'));
+  setScanBanner(true, t('scanningAllBanner'), 'scanningAllBanner');
 
   activeScanAllPromise = (async () => {
     try {
@@ -2070,7 +2075,7 @@ async function handlePreset(preset) {
   );
   if (!ok) return;
 
-  setScanBanner(true, t('presetApplyingBanner'));
+  setScanBanner(true, t('presetApplyingBanner'), 'presetApplyingBanner');
   try {
     const res = await api('/api/preset', { method: 'POST', body: JSON.stringify({ preset }) });
     state.scan = res.state;
@@ -2096,7 +2101,7 @@ async function handleRestoreAll() {
     t('restoreConfirmOk')
   );
   if (!ok) return;
-  setScanBanner(true, t('presetApplyingBanner'));
+  setScanBanner(true, t('presetApplyingBanner'), 'presetApplyingBanner');
   try {
     const res = await api('/api/restore-all', { method: 'POST' });
     state.scan = res.state;
