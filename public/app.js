@@ -415,7 +415,7 @@ function renderAiAndHistory() {
       localeCard.style.background = 'rgba(234, 179, 8, 0.08)';
     }
     if (localeHint) {
-      localeHint.textContent = `⚠️ Locale region restricted by: ${localeRestricted.join(', ')}`;
+      localeHint.textContent = t('localeRestrictedWarn', { list: localeRestricted.join(', ') });
       localeHint.style.color = '#fde047';
     }
     setCardFix(localeEl, t('fixLocaleTip'));
@@ -451,7 +451,7 @@ function renderAiAndHistory() {
     const card = el ? el.closest('.diag-item') : null;
     const hint = card ? card.querySelector('.diag-hint') : null;
     const warnParts = [];
-    if (restricted.length > 0) warnParts.push(`Region restricted by: ${restricted.join(', ')}`);
+    if (restricted.length > 0) warnParts.push(t('regionRestrictedWarn', { list: restricted.join(', ') }));
     for (const w of extraWarns) if (w) warnParts.push(w);
 
     if (warnParts.length > 0) {
@@ -472,7 +472,7 @@ function renderAiAndHistory() {
         card.style.background = '';
       }
       if (hint && code) {
-        hint.textContent = '✓ Supported by Claude, ChatGPT & Gemini';
+        hint.textContent = t('regionSupportedOk');
         hint.style.color = '#34d399';
       }
       setCardFix(el, '', '', '');
@@ -555,7 +555,7 @@ function renderAiAndHistory() {
       const geoSuffix = fp.deviceRegionId != null ? ` • GeoID ${fp.deviceRegionId}` : '';
       drEl.innerHTML = `${flagHtml(drc)}${escapeHtml(fp.deviceRegionName || drc || '—')}${drc ? ` (${escapeHtml(drc)}${geoSuffix})` : (geoSuffix ? `(${geoSuffix.slice(3)})` : '')}`;
       const drRestricted = getRestrictedAiPlatforms(drc);
-      const mismatchNote = (drc && cc && drc !== cc) ? `Differs from Windows Country (${cc})` : '';
+      const mismatchNote = (drc && cc && drc !== cc) ? t('regionDiffersWinCountry', { cc }) : '';
       applyRegionHighlight(
         drEl,
         drc,
