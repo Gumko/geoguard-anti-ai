@@ -4,7 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Gumko/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/Gumko/geoguard-anti-ai/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Gumko/geoguard-anti-ai/total?style=flat-square&color=0ea5e9)](https://github.com/Gumko/geoguard-anti-ai/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/Gumko/geoguard-anti-ai/release.yml?branch=main&style=flat-square)](https://github.com/Gumko/geoguard-anti-ai/actions)
+[![Build](https://img.shields.io/github/actions/workflow/status/Gumko/geoguard-anti-ai/release.yml?style=flat-square)](https://github.com/Gumko/geoguard-anti-ai/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.zh.md)
 [![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
@@ -21,7 +21,7 @@
 
 **零依赖本地 Windows 10 / 11 隐私与地理定位泄露审计工具** — 基于纯 **Node.js + PowerShell** 构建。
 
-GeoGuard Anti-AI 将 51 项 Windows 隐私加固规则、系统侧信道检测、AI 客户端安全审计与实时 IP / DNS / WebRTC 诊断整合到同一本地面板中，支持自动备份与一键回滚。
+GeoGuard Anti-AI 将 55 项 Windows 隐私加固规则、系统侧信道检测、AI 客户端安全审计与实时 IP / DNS / WebRTC 诊断整合到同一本地面板中，支持自动备份与一键回滚。
 
 ![GeoGuard Anti-AI Dashboard](docs/screenshot-dashboard.png)
 
@@ -55,7 +55,7 @@ npm run build:exe
 
 ## ✨ 核心功能
 
-- **51 项隐私与防泄露规则**（涵盖 **系统与应用**、**浏览器**、**网络与泄露**）：
+- **55 项隐私与防泄露规则**（涵盖 **系统与应用**、**浏览器**、**网络与泄露**）：
   - Windows 定位服务 (`lfsvc`)、传感器、`ConsentStore`、`LfSvc\Cache` 缓存清理、自动时区、查找我的设备
   - Windows Recall、Copilot、小组件 / 资讯和兴趣（Win 11 使用 `TaskbarDa`，Win 10 使用 `EnableFeeds`）、云剪贴板同步
   - 遥测服务 (`DiagTrack`、`dmwappushservice`、`AllowTelemetry`)、ETW 自动日志、AppCompat/CEIP、计划任务与 `hosts` 屏蔽
@@ -96,7 +96,7 @@ npm run build:exe
 
 ## 🗺️ 开发路线图 (Roadmap)
 
-- [x] 51 项 Windows 10/11 隐私规则与自动快照 `backups/original-state.json` 及一键回滚
+- [x] 55 项 Windows 10/11 隐私规则与自动快照 `backups/original-state.json` 及一键回滚
 - [x] 深度 IP 检查器（12 个 DNSBL、RIPE BGP/RPKI、RDAP/WHOIS、地图）与 31 项分流检测
 - [x] 不破坏视频会议的安全预设（Zoom、Google Meet、Yandex Telemost、Discord）
 - [x] GitHub Actions 全自动构建 `.exe` 并附带 SHA-256、VirusTotal 与 Hybrid Analysis 报告

@@ -4,7 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Gumko/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/Gumko/geoguard-anti-ai/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Gumko/geoguard-anti-ai/total?style=flat-square&color=0ea5e9)](https://github.com/Gumko/geoguard-anti-ai/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/Gumko/geoguard-anti-ai/release.yml?branch=main&style=flat-square)](https://github.com/Gumko/geoguard-anti-ai/actions)
+[![Build](https://img.shields.io/github/actions/workflow/status/Gumko/geoguard-anti-ai/release.yml?style=flat-square)](https://github.com/Gumko/geoguard-anti-ai/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.md)
 [![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
@@ -21,7 +21,7 @@
 
 **Zero-dependency local Windows 10 / 11 privacy & geolocation leak auditor** — built with pure **Node.js + PowerShell**.
 
-GeoGuard Anti-AI brings together 51 Windows privacy rules, OS side-channel checks, AI-agent audits, and live IP/DNS/WebRTC diagnostics into one local dashboard with automatic backups and one-click rollback.
+GeoGuard Anti-AI brings together 55 Windows privacy rules, OS side-channel checks, AI-agent audits, and live IP/DNS/WebRTC diagnostics into one local dashboard with automatic backups and one-click rollback.
 
 ![GeoGuard Anti-AI Dashboard](docs/screenshot-dashboard.png)
 
@@ -55,7 +55,7 @@ npm run build:exe
 
 ## ✨ Features
 
-- **51 Privacy & Leak Rules** across **System & Apps**, **Browsers**, and **Network & Leaks**:
+- **55 Privacy & Leak Rules** across **System & Apps**, **Browsers**, and **Network & Leaks**:
   - Windows Location Service (`lfsvc`), Sensors, `ConsentStore`, `LfSvc\Cache` cleaner, Auto Timezone, Find My Device
   - Windows Recall, Copilot, Widgets / News & Interests (`TaskbarDa` on Win 11, `EnableFeeds` on Win 10), Clipboard Cloud Sync
   - Telemetry (`DiagTrack`, `dmwappushservice`, `AllowTelemetry`), ETW AutoLoggers, AppCompat/CEIP, Scheduled Tasks, `hosts` blocking
@@ -96,7 +96,7 @@ npm run build:exe
 
 ## 🗺️ Roadmap
 
-- [x] 51 Windows 10/11 privacy rules with automatic `backups/original-state.json` & 1-click rollback
+- [x] 55 Windows 10/11 privacy rules with automatic `backups/original-state.json` & 1-click rollback
 - [x] Deep IP Inspector (12 DNSBLs, RIPE BGP/RPKI, RDAP/WHOIS, map) & 31-service split-tunneling check
 - [x] Video-call safe presets (Zoom, Google Meet, Yandex Telemost, Discord)
 - [x] Automated Windows SEA release pipeline with SHA-256, VirusTotal & Hybrid Analysis

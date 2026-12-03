@@ -8,7 +8,7 @@ Instructions and architecture overview for AI coding agents working with this re
 - **Constraint**: Keep zero external runtime `dependencies` in `package.json`.
 
 ## File Map
-- `rules.js` — Declarative definitions of all 51 rules (`RULES`), `CATEGORIES`, and `GITHUB_SOURCES`.
+- `rules.js` — Declarative definitions of all 55 rules (`RULES`), `CATEGORIES`, and `GITHUB_SOURCES`.
 - `engine.js` — `scanSystem()`, `toggleRule()`, `applyBatch()`, `applyPreset()`, `restoreAll()`, `clearLocationCache()`, `generateExportScript()`. Automatically filters checks by installed browsers and Windows 10 vs 11, and stores original state in `backups/original-state.json`.
 - `scanners.js` — Read-only diagnostics: `scanAiAppsAndHistory()`, `scanInstalledBrowsers()`, `scanNetworkDeep()`, `runLiveIpLeakTest()`, `runServicesCheckSuite()`, `checkSingleService()`, `inspectIpDeep()`, `scanExifGpsFolder()`, `scanExifGpsBuffers()`.
 - `server.js` — Local HTTP server on `127.0.0.1` (`3847`, fallback `3847–3867`). Supports both normal Node execution and Node.js SEA (`node:sea`) portable `.exe` execution with UAC elevation and client heartbeat shutdown.

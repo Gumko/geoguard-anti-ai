@@ -4,7 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Gumko/geoguard-anti-ai?style=flat-square&color=38bdf8)](https://github.com/Gumko/geoguard-anti-ai/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Gumko/geoguard-anti-ai/total?style=flat-square&color=0ea5e9)](https://github.com/Gumko/geoguard-anti-ai/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/Gumko/geoguard-anti-ai/release.yml?branch=main&style=flat-square)](https://github.com/Gumko/geoguard-anti-ai/actions)
+[![Build](https://img.shields.io/github/actions/workflow/status/Gumko/geoguard-anti-ai/release.yml?style=flat-square)](https://github.com/Gumko/geoguard-anti-ai/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)](README.ru.md)
 [![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F67%20Clean-22c55e?style=flat-square)](https://www.virustotal.com/gui/file/8276d780ca33180b6090c640a0e188b62754b1333bc10f299c6055fa43994474)
@@ -21,7 +21,7 @@
 
 **Локальный инструмент аудита и блокировки утечек геолокации и телеметрии в Windows 10 / 11** без внешних зависимостей — на чистом **Node.js + PowerShell**.
 
-GeoGuard Anti-AI объединяет 51 правило приватности Windows, проверку косвенных маркеров ОС, аудит ИИ-приложений и живую диагностику IP / DNS / WebRTC с автоматическим бэкапом и откатом в один клик.
+GeoGuard Anti-AI объединяет 55 правило приватности Windows, проверку косвенных маркеров ОС, аудит ИИ-приложений и живую диагностику IP / DNS / WebRTC с автоматическим бэкапом и откатом в один клик.
 
 ![GeoGuard Anti-AI Dashboard](docs/screenshot-dashboard.png)
 
@@ -55,7 +55,7 @@ npm run build:exe
 
 ## ✨ Возможности
 
-- **51 правило приватности** в разделах **Система и приложения**, **Браузеры** и **Сеть и утечки**:
+- **55 правило приватности** в разделах **Система и приложения**, **Браузеры** и **Сеть и утечки**:
   - Служба геолокации (`lfsvc`), датчики, `ConsentStore`, очистка `LfSvc\Cache`, авто-часовой пояс, Find My Device
   - Windows Recall, Copilot, Виджеты / Новости и интересы (`TaskbarDa` в Win 11, `EnableFeeds` в Win 10), облачный буфер обмена
   - Телеметрия (`DiagTrack`, `dmwappushservice`, `AllowTelemetry`), ETW AutoLoggers, AppCompat/CEIP, задачи планировщика, блокировка в `hosts`
@@ -96,7 +96,7 @@ npm run build:exe
 
 ## 🗺️ Дорожная карта (Roadmap)
 
-- [x] 51 правило приватности Windows 10/11 с `backups/original-state.json` и откатом в 1 клик
+- [x] 55 правило приватности Windows 10/11 с `backups/original-state.json` и откатом в 1 клик
 - [x] Deep IP Inspector (12 DNSBL, RIPE BGP/RPKI, RDAP/WHOIS, карта) и тест 31 сервиса
 - [x] Безопасные пресеты без поломки ВКС (Zoom, Google Meet, Яндекс Телемост, Discord)
 - [x] Автосборка `.exe` в GitHub Actions с SHA-256, VirusTotal и Hybrid Analysis
