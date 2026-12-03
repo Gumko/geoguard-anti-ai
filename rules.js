@@ -181,21 +181,35 @@ const RULES = [
     id: 'cli_ai_telemetry_env',
     category: 'ai_privacy',
     tab: 'system',
-    title: 'Отключение телеметрии CLI и ИИ-инструментов (Claude Code, T3 Code, Coze, PowerShell, .NET)',
+    title: 'Отключение телеметрии CLI и ИИ-инструментов (Claude Code, Gemini, Goose, OpenTelemetry, .NET)',
     risk: 'high',
     riskWeight: 7,
     requiresAdmin: false,
     preset: ['minimal', 'balanced', 'paranoid'],
-    description: 'Задаёт официальные пользовательские переменные окружения (DO_NOT_TRACK=1, DISABLE_TELEMETRY=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, T3CODE_TELEMETRY_ENABLED=0, COZE_CLI_NO_SKILL_NOTIFIER=1, POWERSHELL_TELEMETRY_OPTOUT=1, DOTNET_CLI_TELEMETRY_OPTOUT=1), отключающие фоновую телеметрию и трекинг в Claude Code, T3 Code, Coze CLI и системных утилитах.',
-    sideEffects: 'Нет негативных последствий — новые терминалы и ИИ-приложения перестанут отправлять статистику и навязчивые телеметрические запросы.',
-    sources: ['ip.net.coffee/news', 'consoledonottrack.com', 'Claude Code Docs', 'Microsoft CLI Docs'],
+    description: 'Задаёт официальные пользовательские переменные окружения (DO_NOT_TRACK=1, DISABLE_TELEMETRY=1, OTEL_SDK_DISABLED=true, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, GEMINI_TELEMETRY_ENABLED=false, GOOSE_DISABLE_TELEMETRY=1, CONTINUE_CLI_ENABLE_TELEMETRY=0, GH_TELEMETRY=false, HF_HUB_DISABLE_TELEMETRY=1, LANGSMITH_TRACING=false, LITELLM_TELEMETRY_DISABLED=true, CHROMA_ANONYMIZED_TELEMETRY=False, POSTHOG_DISABLED=1, SENTRY_ENABLED=false и др.), отключающие фоновую телеметрию в ИИ-агентах, SDK и CLI-утилитах.',
+    sideEffects: 'Нет негативных последствий — новые терминалы, ИИ-агенты и SDK перестанут отправлять статистику и фоновую телеметрию.',
+    sources: ['consoledonottrack.com', 'anthropics/claude-code', 'google-gemini/gemini-cli', 'block/goose', 'BerriAI/litellm'],
     checks: [
       { type: 'registry', path: 'HKCU:\\Environment', name: 'DO_NOT_TRACK', valueType: 'String', protectedValue: '1', defaultValue: null },
       { type: 'registry', path: 'HKCU:\\Environment', name: 'DISABLE_TELEMETRY', valueType: 'String', protectedValue: '1', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'OTEL_SDK_DISABLED', valueType: 'String', protectedValue: 'true', defaultValue: null },
       { type: 'registry', path: 'HKCU:\\Environment', name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', valueType: 'String', protectedValue: '1', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY', valueType: 'String', protectedValue: '1', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'DISABLE_FEEDBACK_COMMAND', valueType: 'String', protectedValue: '1', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'GEMINI_TELEMETRY_ENABLED', valueType: 'String', protectedValue: 'false', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'GEMINI_TELEMETRY_TRACES_ENABLED', valueType: 'String', protectedValue: 'false', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'GOOSE_DISABLE_TELEMETRY', valueType: 'String', protectedValue: '1', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'CONTINUE_CLI_ENABLE_TELEMETRY', valueType: 'String', protectedValue: '0', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'GH_TELEMETRY', valueType: 'String', protectedValue: 'false', defaultValue: null },
       { type: 'registry', path: 'HKCU:\\Environment', name: 'T3CODE_TELEMETRY_ENABLED', valueType: 'String', protectedValue: '0', defaultValue: null },
       { type: 'registry', path: 'HKCU:\\Environment', name: 'COZE_CLI_NO_SKILL_NOTIFIER', valueType: 'String', protectedValue: '1', defaultValue: null },
       { type: 'registry', path: 'HKCU:\\Environment', name: 'HF_HUB_DISABLE_TELEMETRY', valueType: 'String', protectedValue: '1', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'LANGSMITH_TRACING', valueType: 'String', protectedValue: 'false', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'LANGGRAPH_CLI_NO_ANALYTICS', valueType: 'String', protectedValue: '1', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'LITELLM_TELEMETRY_DISABLED', valueType: 'String', protectedValue: 'true', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'CHROMA_ANONYMIZED_TELEMETRY', valueType: 'String', protectedValue: 'False', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'POSTHOG_DISABLED', valueType: 'String', protectedValue: '1', defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Environment', name: 'SENTRY_ENABLED', valueType: 'String', protectedValue: 'false', defaultValue: null },
       { type: 'registry', path: 'HKCU:\\Environment', name: 'NEXT_TELEMETRY_DISABLED', valueType: 'String', protectedValue: '1', defaultValue: null },
       { type: 'registry', path: 'HKCU:\\Environment', name: 'CHECKPOINT_DISABLE', valueType: 'String', protectedValue: '1', defaultValue: null },
       { type: 'registry', path: 'HKCU:\\Environment', name: 'VSCODE_TELEMETRY_DISABLED', valueType: 'String', protectedValue: '1', defaultValue: null },
@@ -219,7 +233,29 @@ const RULES = [
     sources: ['Raphire/Win11Debloat', 'ChrisTitusTech/winutil', 'privacy.sexy'],
     checks: [
       { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI', name: 'DisableAIDataAnalysis', valueType: 'DWord', protectedValue: 1, defaultValue: null },
-      { type: 'registry', path: 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsAI', name: 'DisableAIDataAnalysis', valueType: 'DWord', protectedValue: 1, defaultValue: null }
+      { type: 'registry', path: 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsAI', name: 'DisableAIDataAnalysis', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI', name: 'AllowRecallEnablement', valueType: 'DWord', protectedValue: 0, defaultValue: null }
+    ]
+  },
+  {
+    id: 'windows_ai_clicktodo_apps',
+    category: 'ai_privacy',
+    tab: 'system',
+    title: 'Отключение Click To Do, ИИ в Paint/Блокноте и генеративного ИИ Windows 11',
+    risk: 'high',
+    riskWeight: 7,
+    requiresAdmin: true,
+    preset: ['balanced', 'paranoid'],
+    description: 'Отключает ИИ-анализ экрана Click To Do (Windows 11 24H2/25H2), запрещает приложениям доступ к локальному генеративному ИИ (ConsentStore\\textAndImageGeneration = Deny) и убирает облачные ИИ-функции в Paint и Блокноте.',
+    sideEffects: 'Отключает встроенные ИИ-подсказки Click To Do и ИИ-генерацию в Paint/Блокноте; базовые функции приложений работают как обычно.',
+    sources: ['zoicware/RemoveWindowsAI', 'marcostolosa/removewindowsai', 'Raphire/Win11Debloat'],
+    checks: [
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI', name: 'DisableClickToDo', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\textAndImageGeneration', name: 'Value', valueType: 'String', protectedValue: 'Deny', defaultValue: 'Allow' },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint', name: 'DisableImageCreator', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint', name: 'DisableCocreator', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint', name: 'DisableGenerativeFill', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\WindowsNotepad', name: 'DisableAIFeatures', valueType: 'DWord', protectedValue: 1, defaultValue: null }
     ]
   },
   {
@@ -236,7 +272,8 @@ const RULES = [
     sources: ['Raphire/Win11Debloat', 'ChrisTitusTech/winutil', 'builtbybel/Bloatynosy'],
     checks: [
       { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot', name: 'TurnOffWindowsCopilot', valueType: 'DWord', protectedValue: 1, defaultValue: null },
-      { type: 'registry', path: 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot', name: 'TurnOffWindowsCopilot', valueType: 'DWord', protectedValue: 1, defaultValue: null }
+      { type: 'registry', path: 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot', name: 'TurnOffWindowsCopilot', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI', name: 'RemoveMicrosoftCopilotApp', valueType: 'DWord', protectedValue: 1, defaultValue: null }
     ]
   },
   {
@@ -390,7 +427,14 @@ const RULES = [
     sources: ['ChrisTitusTech/winutil', 'Raphire/Win11Debloat', 'farag2/Sophia-Script-for-Windows', 'starshas/Windows11-Telemetry-Remover'],
     checks: [
       { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection', name: 'AllowTelemetry', valueType: 'DWord', protectedValue: 0, defaultValue: null },
-      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection', name: 'DoNotShowFeedbackNotifications', valueType: 'DWord', protectedValue: 1, defaultValue: null }
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection', name: 'AllowTelemetry', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection', name: 'DoNotShowFeedbackNotifications', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection', name: 'DisableOneSettingsDownloads', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection', name: 'AllowDeviceNameInTelemetry', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKCU:\\Software\\Microsoft\\Siuf\\Rules', name: 'NumberOfSIUFInPeriod', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent', name: 'DisableWindowsConsumerFeatures', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent', name: 'DisableSoftLanding', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System', name: 'EnableCdp', valueType: 'DWord', protectedValue: 0, defaultValue: null }
     ]
   },
   {
@@ -517,16 +561,18 @@ const RULES = [
     id: 'third_party_nvidia_office_telemetry',
     category: 'telemetry_tasks',
     tab: 'system',
-    title: 'Телеметрия NVIDIA (NvTelemetryContainer) и Microsoft Office',
+    title: 'Телеметрия NVIDIA, Intel, Adobe и Microsoft Office',
     risk: 'medium',
     riskWeight: 5,
     requiresAdmin: true,
     preset: ['balanced', 'paranoid'],
-    description: 'Отключает фоновую службу телеметрии драйверов NVIDIA (NvTelemetryContainer, если установлена) и сбор диагностических данных Microsoft Office (SendTelemetry = 3, qmenable = 0).',
+    description: 'Отключает фоновые службы телеметрии драйверов и ПО (NVIDIA NvTelemetryContainer, Intel DSAService, Adobe AGSService — если установлены) и сбор диагностических данных Microsoft Office.',
     sideEffects: 'Не влияет на производительность видеокарты и работу Word/Excel/PowerPoint.',
     sources: ['hellzerg/optimizer', 'privacy.sexy', 'O&O ShutUp10++'],
     checks: [
       { type: 'service', name: 'NvTelemetryContainer', protectedStartType: 'Disabled', defaultStartType: 'Automatic' },
+      { type: 'service', name: 'DSAService', protectedStartType: 'Disabled', defaultStartType: 'Automatic' },
+      { type: 'service', name: 'AGSService', protectedStartType: 'Disabled', defaultStartType: 'Automatic' },
       { type: 'registry', path: 'HKCU:\\Software\\Policies\\Microsoft\\Office\\16.0\\osm', name: 'enablelogging', valueType: 'DWord', protectedValue: 0, defaultValue: null },
       { type: 'registry', path: 'HKCU:\\Software\\Policies\\Microsoft\\Office\\16.0\\osm', name: 'enableupload', valueType: 'DWord', protectedValue: 0, defaultValue: null },
       { type: 'registry', path: 'HKCU:\\Software\\Microsoft\\Office\\16.0\\Common\\ClientTelemetry', name: 'DisableTelemetry', valueType: 'DWord', protectedValue: 1, defaultValue: null }
@@ -602,7 +648,14 @@ const RULES = [
       { type: 'task', taskPath: '\\Microsoft\\Windows\\Maps\\', taskName: 'MapsToastTask' },
       { type: 'task', taskPath: '\\Microsoft\\Windows\\Maps\\', taskName: 'MapsUpdateTask' },
       { type: 'task', taskPath: '\\Microsoft\\Windows\\Application Experience\\', taskName: 'Microsoft Compatibility Appraiser' },
-      { type: 'task', taskPath: '\\Microsoft\\Windows\\Customer Experience Improvement Program\\', taskName: 'Consolidator' }
+      { type: 'task', taskPath: '\\Microsoft\\Windows\\Application Experience\\', taskName: 'ProgramDataUpdater' },
+      { type: 'task', taskPath: '\\Microsoft\\Windows\\Application Experience\\', taskName: 'StartupAppTask' },
+      { type: 'task', taskPath: '\\Microsoft\\Windows\\Device Information\\', taskName: 'Device' },
+      { type: 'task', taskPath: '\\Microsoft\\Windows\\Customer Experience Improvement Program\\', taskName: 'Consolidator' },
+      { type: 'task', taskPath: '\\Microsoft\\Windows\\Customer Experience Improvement Program\\', taskName: 'KernelCeipTask' },
+      { type: 'task', taskPath: '\\Microsoft\\Windows\\Customer Experience Improvement Program\\', taskName: 'UsbCeip' },
+      { type: 'task', taskPath: '\\Microsoft\\Windows\\Autochk\\', taskName: 'Proxy' },
+      { type: 'task', taskPath: '\\Microsoft\\Windows\\Flighting\\OneSettings\\', taskName: 'RefreshCache' }
     ]
   },
 
@@ -624,8 +677,7 @@ const RULES = [
       { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'DefaultGeolocationSetting', valueType: 'DWord', protectedValue: 2, defaultValue: null },
       { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'WebRtcIPHandling', valueType: 'String', protectedValue: 'disable_non_proxied_udp', defaultValue: null },
       { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'MetricsReportingEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
-      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'UrlKeyedAnonymizedDataCollectionEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
-      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'NetworkPredictionOptions', valueType: 'DWord', protectedValue: 2, defaultValue: null }
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'UrlKeyedAnonymizedDataCollectionEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null }
     ]
   },
   {
@@ -721,6 +773,60 @@ const RULES = [
     ]
   },
   {
+    id: 'browsers_ai_telemetry',
+    category: 'browsers',
+    tab: 'browsers',
+    title: 'Отключение встроенного ИИ и телеметрии в Chrome, Edge и Brave',
+    risk: 'high',
+    riskWeight: 6,
+    requiresAdmin: true,
+    preset: ['balanced', 'paranoid'],
+    description: 'Через официальные политики отключает встроенный ИИ-анализ вкладок и телеметрию: Chrome GenAI (GenAiDefaultSettings = 2, HistorySearchSettings = 2), Edge Copilot Sidebar (HubsSidebarEnabled = 0, CopilotCDPPageContext = 0) и Brave Leo AI / Stats Ping.',
+    sideEffects: 'Встроенные боковые ИИ-помощники браузеров будут скрыты; веб-сайты Claude/ChatGPT/Gemini работают без ограничений.',
+    sources: ['Chrome / Edge Enterprise Policy', 'MulesGaming/DebloatBraveBrowser', 'zoicware/RemoveWindowsAI'],
+    checks: [
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'GenAiDefaultSettings', valueType: 'DWord', protectedValue: 2, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'HistorySearchSettings', valueType: 'DWord', protectedValue: 2, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'TabCompareSettings', valueType: 'DWord', protectedValue: 2, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'OptimizationGuideOnDeviceModelEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'SafeBrowsingExtendedReportingEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'EnableMediaRouter', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'SpellCheckServiceEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'FeedbackAllowed', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge', name: 'HubsSidebarEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge', name: 'CopilotCDPPageContext', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge', name: 'ComposeInlineEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge', name: 'SendSiteInfoToMicrosoft', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge', name: 'ShowRecommendationsEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge', name: 'SpotlightExperiencesEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge', name: 'EdgeShoppingAssistantEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge', name: 'EnableMediaRouter', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge', name: 'SpellCheckServiceEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge', name: 'FeedbackAllowed', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave', name: 'BraveAIChatEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave', name: 'BraveP3AEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave', name: 'BraveStatsPingEnabled', valueType: 'DWord', protectedValue: 0, defaultValue: null }
+    ]
+  },
+  {
+    id: 'browsers_dns_prefetch',
+    category: 'browsers',
+    tab: 'browsers',
+    title: 'Запрет фонового DNS-префетчинга в Chrome, Edge и Brave',
+    risk: 'medium',
+    riskWeight: 4,
+    requiresAdmin: true,
+    preset: ['balanced', 'paranoid'],
+    description: 'Отключает предварительный DNS-резолвинг ссылок на страницах (NetworkPredictionOptions = 2), предотвращая лишние фоновые DNS-запросы к доменам, на которые вы не переходили.',
+    sideEffects: 'Нет заметных побочных эффектов; страницы загружаются штатно без фоновых DNS-пингов.',
+    sources: ['arkenfox/user.js', 'Chrome / Edge Enterprise Policy', 'privacy.sexy'],
+    checks: [
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome', name: 'NetworkPredictionOptions', valueType: 'DWord', protectedValue: 2, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge', name: 'NetworkPredictionOptions', valueType: 'DWord', protectedValue: 2, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave', name: 'NetworkPredictionOptions', valueType: 'DWord', protectedValue: 2, defaultValue: null }
+    ]
+  },
+  {
     id: 'firefox_geo_telemetry',
     category: 'browsers',
     tab: 'browsers',
@@ -736,7 +842,10 @@ const RULES = [
     checks: [
       { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Mozilla\\Firefox\\Permissions\\Location', name: 'BlockNewRequests', valueType: 'DWord', protectedValue: 1, defaultValue: null },
       { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Mozilla\\Firefox', name: 'DisableTelemetry', valueType: 'DWord', protectedValue: 1, defaultValue: null },
-      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Mozilla\\Firefox', name: 'DisableFirefoxStudies', valueType: 'DWord', protectedValue: 1, defaultValue: null }
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Mozilla\\Firefox', name: 'DisableFirefoxStudies', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Mozilla\\Firefox', name: 'DisablePocket', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Mozilla\\Firefox', name: 'DisableFeedbackCommands', valueType: 'DWord', protectedValue: 1, defaultValue: null },
+      { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI', name: 'Enabled', valueType: 'DWord', protectedValue: 0, defaultValue: null }
     ]
   },
 
@@ -969,8 +1078,50 @@ const RULES = [
           'vortex-win.data.microsoft.com',
           'telecommand.telemetry.microsoft.com',
           'oca.telemetry.microsoft.com',
+          'sqm.telemetry.microsoft.com',
           'watson.telemetry.microsoft.com',
-          'settings-win.data.microsoft.com'
+          'settings-win.data.microsoft.com',
+          'functional.events.data.microsoft.com',
+          'v10.events.data.microsoft.com',
+          'eu-mobile.events.data.microsoft.com',
+          'browser.events.data.msn.com',
+          'pipe.aria.microsoft.com',
+          'aria.microsoft.com',
+          'choice.microsoft.com',
+          'feedback.windows.com',
+          'incoming.telemetry.mozilla.org'
+        ]
+      }
+    ]
+  },
+  {
+    id: 'hosts_ai_analytics_endpoints',
+    category: 'network_blocking',
+    tab: 'network',
+    title: 'Блокировка серверов аналитики ИИ-клиентов (Statsig, PostHog, Microsoft Events) в hosts',
+    risk: 'medium',
+    riskWeight: 5,
+    requiresAdmin: true,
+    preset: ['paranoid'],
+    description: 'Блокирует в файле hosts домены телеметрии и продуктовой аналитики, используемые ИИ-клиентами и Windows (statsigapi.net, us.i.posthog.com, eu.i.posthog.com, mobile.events.data.microsoft.com, self.events.data.microsoft.com). Сами API Claude/OpenAI/Gemini не затрагиваются.',
+    sideEffects: 'Не влияет на работу самих ИИ-моделей, но может отключить сторонние сайты, использующие PostHog/Statsig для A/B-тестов.',
+    sources: ['hagezi/dns-blocklists', 'privacyfilters/Microsoft-Blocker', 'anthropics/claude-code'],
+    checks: [
+      {
+        type: 'hosts',
+        marker: 'GEOGUARD_AI_ANALYTICS_ENDPOINTS',
+        domains: [
+          'statsigapi.net',
+          'events.statsigapi.net',
+          'us.i.posthog.com',
+          'eu.i.posthog.com',
+          'api.segment.io',
+          'api.amplitude.com',
+          'api2.amplitude.com',
+          'api.mixpanel.com',
+          'browser-intake-datadoghq.com',
+          'mobile.events.data.microsoft.com',
+          'self.events.data.microsoft.com'
         ]
       }
     ]

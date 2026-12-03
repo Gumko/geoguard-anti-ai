@@ -101,7 +101,7 @@ function isWindows10() {
 
 function filterApplicableChecks(rule, browsersMap, win10 = isWindows10()) {
   if (win10) {
-    if (rule.id === 'windows_ai_recall') return [];
+    if (rule.id === 'windows_ai_recall' || rule.id === 'windows_ai_clicktodo_apps') return [];
     if (rule.id === 'widgets_weather_feed') {
       return [
         { type: 'registry', path: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Feeds', name: 'EnableFeeds', valueType: 'DWord', protectedValue: 0, defaultValue: 1 }

@@ -1533,12 +1533,16 @@ const RULE_I18N = {
     zh: { title: '禁止应用读取无线电状态与运行应用诊断', desc: '阻止应用读取蓝牙/Wi-Fi 无线电状态以及其他正在运行的程序信息（例如检测 VPN 客户端）。', side: '商店应用将无法控制蓝牙开关或读取其他应用诊断数据。' }
   },
   cli_ai_telemetry_env: {
-    en: { title: 'Disable CLI & AI Tool Telemetry (Claude Code, T3 Code, Coze, HF, .NET)', desc: 'Sets standard user environment opt-out variables (DO_NOT_TRACK, DISABLE_TELEMETRY, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, T3CODE_TELEMETRY_ENABLED=0, HF_HUB_DISABLE_TELEMETRY, etc.).', side: 'No negative impact — new terminals and CLI/AI tools stop sending usage telemetry.' },
-    zh: { title: '关闭 CLI 与 AI 工具遥测 (Claude Code/T3 Code/Coze/HF)', desc: '配置官方环境变量 (DO_NOT_TRACK、CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC、T3CODE_TELEMETRY_ENABLED=0 等)，关闭后台遥测。', side: '无负面影响，新终端和 AI/CLI 工具将停止上报使用统计。' }
+    en: { title: 'Disable CLI & AI Tool Telemetry (Claude Code, Gemini, Goose, OpenTelemetry, .NET)', desc: 'Sets official user environment opt-out variables (DO_NOT_TRACK, DISABLE_TELEMETRY, OTEL_SDK_DISABLED, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, GEMINI_TELEMETRY_ENABLED=false, GOOSE_DISABLE_TELEMETRY, CONTINUE_CLI_ENABLE_TELEMETRY, GH_TELEMETRY, HF_HUB_DISABLE_TELEMETRY, LANGSMITH_TRACING, LITELLM_TELEMETRY_DISABLED, CHROMA_ANONYMIZED_TELEMETRY, POSTHOG_DISABLED, SENTRY_ENABLED, etc.).', side: 'No negative impact — new terminals, AI agents, and SDKs stop sending usage telemetry.' },
+    zh: { title: '关闭 CLI 与 AI 工具遥测 (Claude Code/Gemini/Goose/OpenTelemetry)', desc: '配置官方环境变量 (DO_NOT_TRACK、OTEL_SDK_DISABLED、CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC、GEMINI_TELEMETRY_ENABLED=false、GOOSE_DISABLE_TELEMETRY、GH_TELEMETRY、LANGSMITH_TRACING、LITELLM_TELEMETRY_DISABLED、POSTHOG_DISABLED 等)，全面关闭 AI 代理与 CLI 后台遥测。', side: '无负面影响，新终端、AI 代理与 SDK 将停止上报使用统计。' }
   },
   windows_ai_recall: {
     en: { title: 'Disable Windows Recall (AI Screenshots & Analysis)', desc: 'Sets DisableAIDataAnalysis = 1 to prevent Windows Recall from taking periodic screen snapshots and indexing maps, addresses, and chats.', side: 'Windows Recall timeline search on Copilot+ PCs will be disabled.' },
     zh: { title: '禁用 Windows Recall（AI 屏幕快照分析）', desc: '设置 DisableAIDataAnalysis = 1，禁止 Windows Recall 定期截屏并索引地图、地址和聊天记录。', side: 'Copilot+ PC 上的 Recall 历史快照搜索将被禁用。' }
+  },
+  windows_ai_clicktodo_apps: {
+    en: { title: 'Disable Click To Do, Paint/Notepad AI & Windows 11 Generative AI', desc: 'Disables Click To Do screen analysis (Windows 11 24H2/25H2), denies app access to on-device generative AI (ConsentStore\\textAndImageGeneration = Deny), and disables cloud AI features in Paint and Notepad.', side: 'Disables Click To Do AI overlays and AI generation inside Paint/Notepad; normal app features keep working.' },
+    zh: { title: '禁用 Click To Do、画图/记事本 AI 与 Windows 11 生成式 AI', desc: '禁用 Windows 11 24H2/25H2 的 Click To Do 屏幕分析，禁止应用访问本地生成式 AI (ConsentStore\\textAndImageGeneration = Deny)，并关闭画图与记事本中的云端 AI 功能。', side: '仅禁用 Click To Do 与画图/记事本的 AI 生成功能，基础功能不受影响。' }
   },
   windows_copilot_disable: {
     en: { title: 'Disable Built-In Windows Copilot', desc: 'Disables Windows Copilot OS integration via policy (TurnOffWindowsCopilot = 1), preventing system context from being sent to Microsoft AI.', side: 'Built-in Windows Copilot sidebar is disabled (web version remains unaffected).' },
@@ -1609,8 +1613,8 @@ const RULE_I18N = {
     zh: { title: '禁止联网获取设备元数据', desc: '阻止 Windows 定期发送硬件 ID 给微软以拉取设备图标和元数据。', side: '“设备和打印机”将显示系统默认图标。' }
   },
   third_party_nvidia_office_telemetry: {
-    en: { title: 'NVIDIA (NvTelemetryContainer) & Microsoft Office Telemetry', desc: 'Disables NVIDIA driver telemetry container service and Microsoft Office diagnostic uploads.', side: 'Zero impact on GPU performance or Office apps.' },
-    zh: { title: 'NVIDIA 驱动与 Microsoft Office 遥测', desc: '禁用 NVIDIA 遥测服务 (NvTelemetryContainer) 及 Office 诊断日志上传。', side: '不影响显卡性能与 Office 正常使用。' }
+    en: { title: 'NVIDIA, Intel, Adobe & Microsoft Office Telemetry', desc: 'Disables background telemetry services (NVIDIA NvTelemetryContainer, Intel DSAService, Adobe AGSService — if installed) and Microsoft Office diagnostic uploads.', side: 'Zero impact on GPU performance or Office apps.' },
+    zh: { title: 'NVIDIA、Intel、Adobe 与 Microsoft Office 遥测', desc: '禁用 NVIDIA (NvTelemetryContainer)、Intel (DSAService)、Adobe (AGSService) 后台遥测服务及 Office 诊断日志上传。', side: '不影响显卡性能与 Office 正常使用。' }
   },
   etw_autologger_diagtrack: {
     en: { title: 'Kernel ETW Telemetry Loggers (AutoLogger-Diagtrack & SQMLogger)', desc: 'Disables kernel-level ETW diagnostic trace recording that continues writing logs even when DiagTrack is stopped.', side: 'No side effects (reboot required to fully stop active ETW sessions).' },
@@ -1651,6 +1655,14 @@ const RULE_I18N = {
   browsers_disable_quic: {
     en: { title: 'Disable QUIC / HTTP3 (UDP 443) in Chrome, Edge & Brave', desc: 'Forces Chromium browsers to use TCP HTTPS instead of UDP QUIC, preventing UDP proxy bypasses and routing glitches on Claude/ChatGPT.', side: 'Browsers use standard HTTPS over TCP (more stable behind proxies/VPNs).' },
     zh: { title: '在 Chrome / Edge / Brave 中禁用 QUIC (UDP 443)', desc: '强制浏览器仅使用 TCP HTTPS，防止 UDP QUIC 绕过 TCP 代理导致真实 IP 泄露或分流异常。', side: '使用标准 TCP HTTPS，代理环境下更稳定。' }
+  },
+  browsers_ai_telemetry: {
+    en: { title: 'Disable Built-In Browser AI & Telemetry (Chrome, Edge & Brave)', desc: 'Uses official policies to disable built-in AI page scanning and telemetry: Chrome GenAI (GenAiDefaultSettings = 2, HistorySearchSettings = 2), Edge Copilot Sidebar (HubsSidebarEnabled = 0, CopilotCDPPageContext = 0), and Brave Leo AI / Stats Ping.', side: 'Built-in browser AI sidebars are hidden; web apps like Claude/ChatGPT/Gemini work normally.' },
+    zh: { title: '禁用 Chrome / Edge / Brave 内置 AI 与遥测', desc: '通过官方企业策略关闭浏览器内置 AI 页面分析与遥测：Chrome GenAI、Edge Copilot 侧边栏与页面上下文读取，以及 Brave Leo AI 与统计上报。', side: '隐藏浏览器内置 AI 侧边栏；网页版 Claude/ChatGPT/Gemini 不受影响。' }
+  },
+  browsers_dns_prefetch: {
+    en: { title: 'Disable Background DNS Prefetching in Chrome, Edge & Brave', desc: 'Disables speculative DNS pre-resolution for links on web pages (NetworkPredictionOptions = 2), preventing unnecessary background DNS queries.', side: 'No noticeable side effects; pages load normally without speculative background DNS lookups.' },
+    zh: { title: '禁用 Chrome / Edge / Brave 后台 DNS 预读取', desc: '关闭网页链接的后台 DNS 预解析 (NetworkPredictionOptions = 2)，防止向未访问的域名发送多余 DNS 请求。', side: '无明显副作用，页面正常加载且减少后台 DNS 泄露。' }
   },
   firefox_geo_telemetry: {
     en: { title: 'Mozilla Firefox: Block Geolocation Requests & Telemetry', desc: 'Uses official Mozilla policies to block location prompts (BlockNewRequests = 1) and disable Firefox telemetry/studies.', side: 'Sites in Firefox will not prompt for location. Restart Firefox.' },
@@ -1707,6 +1719,10 @@ const RULE_I18N = {
   hosts_telemetry_endpoints: {
     en: { title: 'Block Core Microsoft Telemetry Domains in Hosts File', desc: 'Blocks vortex.data.microsoft.com, telecommand.telemetry.microsoft.com, settings-win.data.microsoft.com, and other telemetry hosts.', side: 'May affect Windows Insider and Feedback Hub.' },
     zh: { title: '在 Hosts 中屏蔽微软核心遥测域名', desc: '屏蔽 vortex.data.microsoft.com、telecommand.telemetry.microsoft.com 等核心遥测节点。', side: '可能影响 Windows Insider 和反馈中心。' }
+  },
+  hosts_ai_analytics_endpoints: {
+    en: { title: 'Block AI-Client Analytics Servers (Statsig, PostHog, Microsoft Events) in Hosts', desc: 'Blocks telemetry and product-analytics endpoints used by AI clients and Windows (statsigapi.net, us.i.posthog.com, eu.i.posthog.com, mobile/self.events.data.microsoft.com) without touching Claude/OpenAI/Gemini model APIs.', side: 'Does not affect AI models, though third-party sites relying on Statsig/PostHog A/B flags may skip experiments.' },
+    zh: { title: '在 Hosts 中屏蔽 AI 客户端分析服务器 (Statsig / PostHog / Microsoft Events)', desc: '屏蔽 AI 客户端和 Windows 使用的遥测与分析域名 (statsigapi.net、posthog.com、events.data.microsoft.com)，不影响 Claude/OpenAI/Gemini 模型 API。', side: '不影响 AI 模型本身，部分依赖 Statsig/PostHog 的第三方网站可能跳过 A/B 实验。' }
   }
 };
 
