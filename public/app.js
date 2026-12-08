@@ -580,8 +580,10 @@ function renderAiAndHistory() {
   const proxyEl = document.getElementById('envProxy');
   const pEnv = Array.isArray(fp.proxyEnv) ? fp.proxyEnv : [];
   const proxyCard = proxyEl.closest('.diag-item');
-  if (fp.winProxyEnabled || pEnv.length > 0) {
+  const hasPac = !!(fp.winProxyAutoConfigUrl && String(fp.winProxyAutoConfigUrl).trim());
+  if (fp.winProxyEnabled || hasPac || pEnv.length > 0) {
     const parts = [];
+    if (hasPac) parts.push(`PAC: ${fp.winProxyAutoConfigUrl}`);
     if (fp.winProxyEnabled) parts.push(`WinINET: ${fp.winProxyServer || t('proxyOn')}`);
     if (pEnv.length > 0) parts.push(pEnv.join(', '));
     proxyEl.textContent = `${t('envProxyVisible')} ${parts.join(' | ')}`;
@@ -605,7 +607,7 @@ function renderAiAndHistory() {
 
   const drHasWarn = !!((drc || fp.deviceRegionId != null) && (getRestrictedAiPlatforms(drc).length > 0 || (drc && cc && drc !== cc)));
   const countryHasWarn = getRestrictedAiPlatforms(cc).length > 0 || countryWarns.length > 0 || tzDanger;
-  const proxyHasWarn = !!(fp.winProxyEnabled || pEnv.length > 0);
+  const proxyHasWarn = !!(fp.winProxyEnabled || hasPac || pEnv.length > 0);
   state.systemEnvWarnCount = (localeRestricted.length > 0 ? 1 : 0) + (countryHasWarn ? 1 : 0) + (drHasWarn ? 1 : 0) + (proxyHasWarn ? 1 : 0);
 
   renderBrowserLangConflict();
@@ -1270,11 +1272,14 @@ function renderSplitTable() {
     if (isBusy) {
       ipCell = `<span style="color:var(--accent)">${escapeHtml(t('testing'))}</span>`;
     } else if (res) {
+      const proxyBadge = res.viaProxy && res.viaProxy !== 'DIRECT'
+        ? ` <span class="pill-sm pill-vpn" title="${escapeHtml(res.viaProxy)}">${escapeHtml(res.viaProxy.split(' ')[0])}</span>`
+        : '';
       if (res.apiResult) {
         const apiLabel = res.apiResult.i18nKey
           ? t(res.apiResult.i18nKey, { code: res.apiResult.code || '—' })
           : res.apiResult.label;
-        ipCell = `<span>${escapeHtml(apiLabel)}</span>`;
+        ipCell = `<span>${escapeHtml(apiLabel)}</span>${proxyBadge}`;
         geoCell = `<span class="muted">HTTP ${res.apiResult.code || '—'}</span>`;
         latCell = `<span class="muted">${res.latencyMs} ${escapeHtml(t('msUnit'))}</span> <button class="btn-recheck" data-svc-id="${def.id}" title="${escapeHtml(t('splitRetryTitle'))}">↻</button>`;
       } else if (!res.reachable) {
@@ -1283,7 +1288,7 @@ function renderSplitTable() {
         latCell = `<button class="btn-recheck" data-svc-id="${def.id}" title="${escapeHtml(t('splitRetryTitle'))}">↻</button>`;
       } else {
         const cc = (res.geo && res.geo.countryCode) || res.loc || '';
-        ipCell = `${flagHtml(cc)}<span class="ip-mono">${escapeHtml(res.ip)}</span>${res.restricted ? ` <span class="pill-sm pill-running">${escapeHtml(t('splitBlocked'))}</span>` : ''}`;
+        ipCell = `${flagHtml(cc)}<span class="ip-mono">${escapeHtml(res.ip)}</span>${proxyBadge}${res.restricted ? ` <span class="pill-sm pill-running">${escapeHtml(t('splitBlocked'))}</span>` : ''}`;
         const geoParts = res.geo
           ? [res.geo.country, res.geo.region, res.geo.city, res.geo.isp].filter(Boolean).join(', ')
           : t('splitGeoFallback', { cc: res.loc || '—', colo: res.colo || '—' });
@@ -1924,14 +1929,28 @@ function renderServicesResults() {
       };
     };
 
-    // 1. Verdict / Conflicts
-    verdictEl.innerHTML = conflicts.length > 0
+    // 1. Active System Proxy / PAC banner + Verdict / Conflicts
+    let proxyBannerHtml = '';
+    const pInfo = res.proxyInfo;
+    if (pInfo && pInfo.active) {
+      if (pInfo.mode === 'pac') {
+        proxyBannerHtml = pInfo.pacError
+          ? `<div class="conflict-box mb-10"><strong>${escapeHtml(t('svcProxyBannerPacErr', { url: pInfo.autoConfigUrl, err: pInfo.pacError }))}</strong></div>`
+          : `<div class="ok-box mb-10">${escapeHtml(t('svcProxyBannerPac', { url: pInfo.autoConfigUrl }))}</div>`;
+      } else if (pInfo.mode === 'manual') {
+        proxyBannerHtml = `<div class="ok-box mb-10">${escapeHtml(t('svcProxyBannerManual', { server: pInfo.proxyServer }))}</div>`;
+      } else if (pInfo.mode === 'env') {
+        proxyBannerHtml = `<div class="ok-box mb-10">${escapeHtml(t('svcProxyBannerEnv', { server: pInfo.envProxy }))}</div>`;
+      }
+    }
+
+    verdictEl.innerHTML = proxyBannerHtml + (conflicts.length > 0
       ? conflicts.map((c) => {
           const kind = detectConflictKind(c);
           const locC = localizeConflict(c);
           return `<div class="conflict-box mb-10" data-tip-kind="${kind}" data-tip="${escapeHtml(buildServiceTip(kind))}"><strong>⚠️ ${escapeHtml(locC.title)}</strong>${escapeHtml(locC.detail)}</div>`;
         }).join('')
-      : `<div class="ok-box">${escapeHtml(t('svcConflictOk'))}</div>`;
+      : `<div class="ok-box">${escapeHtml(t('svcConflictOk'))}</div>`);
     verdictEl.classList.remove('hidden');
 
     const svcTabBtn = document.querySelector('.main-tab[data-tab="services"]');

@@ -1,26 +1,23 @@
-### EN — What's New in v1.0.3
+### EN — What's New in v1.0.4
 
-- **Deeper Windows 11 AI & Telemetry Protection:** Added blocking for Windows 11 Click To Do, built-in Paint/Notepad AI features, on-device generative AI access, cloud feature-flag downloads, device-name sharing in diagnostics, and extra background telemetry tasks.
-- **Broader AI App & CLI Telemetry Opt-Outs:** Expanded automatic telemetry opt-outs to cover Gemini CLI, Goose, Continue, GitHub CLI, LangSmith, LiteLLM, ChromaDB, PostHog, Sentry, and OpenTelemetry tools.
-- **Built-In Browser AI & Telemetry Controls:** Added dedicated protection to disable built-in browser AI assistants (Chrome GenAI, Edge Copilot Sidebar, Brave Leo, Firefox AI), Brave P3A analytics, cloud spellcheck, and background DNS prefetching.
-- **Expanded Telemetry Domain Blocking:** Added an optional blocklist for AI-client analytics servers (without affecting AI models) and expanded Microsoft & Mozilla telemetry coverage, plus Intel and Adobe background telemetry services.
+- **Windows PAC Setup Script Support ("Use setup script"):** The **IP & Routes Check** tab now automatically reads Windows PAC scripts (`AutoConfigURL`) and routes each service check according to your PAC rules instead of falling back to a direct ISP connection (fixes #4).
+- **Windows System Proxy & Environment Proxy Support:** Also honors manual Windows system proxies (with bypass exceptions) and proxy environment variables across HTTP, HTTPS, SOCKS5 (with remote DNS), and SOCKS4a.
+- **Clear Proxy Route Indicators:** Shows an active PAC/proxy banner in **IP & Routes Check**, adds a per-service route badge (`PROXY` / `SOCKS5`) in the 31-service table, and displays active Windows PAC URLs in the **System** tab's Proxy card.
 
 <details>
-<summary><b>Русский (RU) — Что нового в v1.0.3</b></summary>
+<summary><b>Русский (RU) — Что нового в v1.0.4</b></summary>
 
-- **Более глубокая защита от ИИ и телеметрии Windows 11:** добавлена блокировка Windows 11 Click To Do, ИИ-функций в Paint и Блокноте, доступа к локальному генеративному ИИ, фоновых облачных загрузок настроек, передачи имени ПК в диагностике и дополнительных задач телеметрии.
-- **Расширенное отключение телеметрии ИИ-инструментов:** автоматическое отключение сбора статистики теперь охватывает Gemini CLI, Goose, Continue, GitHub CLI, LangSmith, LiteLLM, ChromaDB, PostHog, Sentry и инструменты OpenTelemetry.
-- **Контроль встроенного ИИ и телеметрии браузеров:** добавлены отдельные правила для отключения встроенных ИИ-помощников (Chrome GenAI, Edge Copilot Sidebar, Brave Leo, Firefox AI), аналитики Brave P3A, облачной проверки орфографии и фонового DNS-префетчинга.
-- **Расширенная блокировка доменов и служб телеметрии:** добавлено опциональное правило для блокировки серверов аналитики ИИ-клиентов (без влияния на сами модели), расширен список доменов телеметрии Microsoft и Mozilla, а также добавлены службы телеметрии Intel и Adobe.
+- **Поддержка сценария настройки прокси Windows (PAC):** раздел **«Проверка IP и маршрутов»** теперь автоматически учитывает настройку Windows «Использовать сценарий настройки» (`AutoConfigURL`) и проверяет каждый сервис по правилам вашего PAC-файла вместо прямого доступа через провайдера (исправляет #4).
+- **Поддержка ручного системного прокси и переменных окружения:** учитываются ручной прокси Windows (с исключениями) и системные переменные прокси для HTTP, HTTPS, SOCKS5 (с удалённым DNS) и SOCKS4a.
+- **Наглядная индикация маршрута в интерфейсе:** в разделе **«Проверка IP и маршрутов»** отображается баннер активного PAC/прокси, в таблице 31 сервиса — бейдж маршрута (`PROXY` / `SOCKS5`), а в карточке прокси на вкладке **«Система»** — адрес активного PAC-сценария.
 
 </details>
 
 <details>
-<summary><b>简体中文 (ZH) — v1.0.3 更新内容</b></summary>
+<summary><b>简体中文 (ZH) — v1.0.4 更新内容</b></summary>
 
-- **更深入的 Windows 11 AI 与遥测防护：** 新增禁用 Windows 11 Click To Do、画图/记事本内置 AI、本地生成式 AI 访问、云端配置下载、诊断数据中的设备名称上报以及更多后台遥测计划任务。
-- **更全面的 AI 工具与 CLI 遥测关闭：** 扩展了自动环境变量配置，覆盖 Gemini CLI、Goose、Continue、GitHub CLI、LangSmith、LiteLLM、ChromaDB、PostHog、Sentry 及 OpenTelemetry 工具。
-- **浏览器内置 AI 与遥测控制：** 新增规则用于关闭 Chrome GenAI、Edge Copilot 侧边栏、Brave Leo、Firefox AI、Brave P3A 分析、云端拼写检查及后台 DNS 预读取。
-- **扩展遥测域名与第三方服务拦截：** 新增 AI 客户端分析服务器屏蔽选项（不影响模型本身），扩展微软与 Mozilla 遥测域名清单，并纳入 Intel 与 Adobe 后台遥测服务。
+- **支持 Windows 自动配置脚本（PAC）：** **IP 与路由检测** 页面现在会自动读取 Windows 的「使用设置脚本」（`AutoConfigURL`），按 PAC 规则逐项路由检测，不再误走运营商直连（修复 #4）。
+- **支持 Windows 系统代理与环境变量代理：** 同时支持手动系统代理（含绕过列表）及环境变量代理，兼容 HTTP、HTTPS、SOCKS5（远程 DNS）与 SOCKS4a。
+- **清晰的代理路由标识：** 在 **IP 与路由检测** 顶部显示当前生效的 PAC/代理横幅，在 31 项服务列表中标注路由徽章（`PROXY` / `SOCKS5`），并在 **系统** 页面的代理卡片中显示 PAC 地址。
 
 </details>

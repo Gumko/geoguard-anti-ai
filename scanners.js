@@ -3,6 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const net = require('net');
+const tls = require('tls');
+const vm = require('vm');
 const dns = require('dns').promises;
 const os = require('os');
 const crypto = require('crypto');
@@ -187,6 +190,7 @@ $envFp = @{
   proxyEnv = @()
   winProxyEnabled = $false
   winProxyServer = ''
+  winProxyAutoConfigUrl = ''
   machineGuid = ''
 }
 try {
@@ -216,6 +220,9 @@ try {
   if ($inet -and $inet.ProxyEnable -eq 1) {
     $envFp.winProxyEnabled = $true
     $envFp.winProxyServer = "$($inet.ProxyServer)"
+  }
+  if ($inet -and $inet.AutoConfigURL) {
+    $envFp.winProxyAutoConfigUrl = "$($inet.AutoConfigURL)".Trim()
   }
 } catch {}
 try {
@@ -488,23 +495,845 @@ try {
 }
 
 /**
- * 4. Opt-in Live External IP, Purity (Datacenter/VPN/Residential), Cloudflare Multi-Exit,
- *    Live DNS Resolver Leak Test & Timezone/GeoID Cross-Check (inspired by ip.net.coffee/claude)
+ * 3.5. Zero-Dependency Windows System Proxy & PAC (AutoConfigURL) Resolver
+ *      Supports Windows "Use setup script" (PAC), manual WinINet proxy, and env proxies
+ *      over HTTP CONNECT, HTTPS proxy, SOCKS5 (with remote DNS), and SOCKS4a.
  */
-function fetchText(url, timeoutMs = 8000) {
+let proxyConfigCache = { ts: 0, promise: null, data: null };
+let pacScriptCache = { url: '', ts: 0, promise: null, data: null };
+
+function invalidateProxyCache() {
+  proxyConfigCache = { ts: 0, promise: null, data: null };
+  pacScriptCache = { url: '', ts: 0, promise: null, data: null };
+}
+
+function parseRegQueryValue(stdout, name) {
+  const re = new RegExp(`^\\s*${name}\\s+REG_\\w+\\s+(.*)$`, 'im');
+  const m = String(stdout || '').match(re);
+  return m ? m[1].trim() : '';
+}
+
+function readWindowsProxySettings() {
+  const now = Date.now();
+  if (proxyConfigCache.data && now - proxyConfigCache.ts < 8000) {
+    return Promise.resolve(proxyConfigCache.data);
+  }
+  if (proxyConfigCache.promise) return proxyConfigCache.promise;
+
+  const p = new Promise((resolve) => {
+    const finish = (regOut) => {
+      const autoConfigUrl = parseRegQueryValue(regOut, 'AutoConfigURL');
+      const proxyEnableRaw = parseRegQueryValue(regOut, 'ProxyEnable');
+      const proxyEnable = proxyEnableRaw === '0x1' || proxyEnableRaw === '1';
+      const proxyServer = parseRegQueryValue(regOut, 'ProxyServer');
+      const proxyOverride = parseRegQueryValue(regOut, 'ProxyOverride');
+
+      const envHttps = process.env.HTTPS_PROXY || process.env.https_proxy || '';
+      const envHttp = process.env.HTTP_PROXY || process.env.http_proxy || '';
+      const envAll = process.env.ALL_PROXY || process.env.all_proxy || '';
+      const envNoProxy = process.env.NO_PROXY || process.env.no_proxy || '';
+
+      let mode = 'direct';
+      if (autoConfigUrl) mode = 'pac';
+      else if (proxyEnable && proxyServer) mode = 'manual';
+      else if (envHttps || envHttp || envAll) mode = 'env';
+
+      const data = {
+        mode,
+        autoConfigUrl,
+        proxyEnable,
+        proxyServer,
+        proxyOverride,
+        envHttps,
+        envHttp,
+        envAll,
+        envNoProxy
+      };
+      proxyConfigCache = { ts: Date.now(), promise: null, data };
+      resolve(data);
+    };
+
+    execFile(
+      'reg.exe',
+      ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'],
+      { timeout: 3000, windowsHide: true },
+      (err, stdout) => finish(err ? '' : stdout)
+    );
+  });
+
+  proxyConfigCache.promise = p;
+  return p;
+}
+
+function fetchDirectRaw(url, timeoutMs = 5000, redirects = 0) {
   return new Promise((resolve, reject) => {
+    if (redirects > 4) return reject(new Error('Too many redirects'));
     const client = url.startsWith('https://') ? https : http;
     const req = client.get(url, { timeout: timeoutMs, headers: { 'User-Agent': 'GeoGuard-Win11/2.1' } }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        const nextUrl = new URL(res.headers.location, url).toString();
+        return fetchDirectRaw(nextUrl, timeoutMs, redirects + 1).then(resolve, reject);
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      let body = '';
+      res.on('data', (c) => {
+        body += c;
+        if (body.length > 5 * 1024 * 1024) {
+          req.destroy();
+          reject(new Error('PAC script exceeds 5MB'));
+        }
+      });
+      res.on('end', () => resolve(body));
+    });
+    req.on('timeout', () => { req.destroy(); reject(new Error('PAC fetch timeout')); });
+    req.on('error', reject);
+  });
+}
+
+function ipToLong(ip) {
+  if (!ip || typeof ip !== 'string') return null;
+  const parts = ip.trim().split('.');
+  if (parts.length !== 4) return null;
+  let num = 0;
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null;
+    const n = Number(p);
+    if (n < 0 || n > 255) return null;
+    num = ((num << 8) | n) >>> 0;
+  }
+  return num;
+}
+
+function getLocalIpv4ForPac() {
+  const ifaces = os.networkInterfaces();
+  for (const list of Object.values(ifaces)) {
+    if (!Array.isArray(list)) continue;
+    for (const info of list) {
+      if (info && info.family === 'IPv4' && !info.internal && info.address) {
+        return info.address;
+      }
+    }
+  }
+  return '127.0.0.1';
+}
+
+function shExpMatchPac(str, shexp) {
+  if (typeof str !== 'string' || typeof shexp !== 'string') return false;
+  const escaped = shexp
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*')
+    .replace(/\?/g, '.');
+  try {
+    return new RegExp(`^${escaped}$`, 'i').test(str);
+  } catch (_) {
+    return false;
+  }
+}
+
+function createPacSandbox(dnsCache) {
+  const DAYS = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
+  const MONTHS = { JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5, JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11 };
+
+  return {
+    isPlainHostName: (host) => typeof host === 'string' && !host.includes('.'),
+    dnsDomainIs: (host, domain) => {
+      if (typeof host !== 'string' || typeof domain !== 'string') return false;
+      const h = host.toLowerCase();
+      const d = domain.toLowerCase();
+      return h.length >= d.length && h.endsWith(d);
+    },
+    localHostOrDomainIs: (host, hostdom) => {
+      if (typeof host !== 'string' || typeof hostdom !== 'string') return false;
+      const h = host.toLowerCase();
+      const hd = hostdom.toLowerCase();
+      return h === hd || hd.startsWith(`${h}.`);
+    },
+    isResolvable: (host) => {
+      if (!host) return false;
+      if (net.isIP(host)) return true;
+      return Boolean(dnsCache.get(String(host).toLowerCase()));
+    },
+    dnsResolve: (host) => {
+      if (!host) return null;
+      if (net.isIP(host) === 4) return host;
+      return dnsCache.get(String(host).toLowerCase()) || null;
+    },
+    isInNet: (ipaddr, pattern, maskstr) => {
+      const resolved = net.isIP(ipaddr) === 4 ? ipaddr : (dnsCache.get(String(ipaddr || '').toLowerCase()) || ipaddr);
+      const ip = ipToLong(resolved);
+      const pat = ipToLong(pattern);
+      const mask = ipToLong(maskstr);
+      if (ip === null || pat === null || mask === null) return false;
+      return ((ip & mask) >>> 0) === ((pat & mask) >>> 0);
+    },
+    convert_addr: (ipaddr) => ipToLong(ipaddr) || 0,
+    myIpAddress: () => getLocalIpv4ForPac(),
+    dnsDomainLevels: (host) => (typeof host === 'string' ? (host.match(/\./g) || []).length : 0),
+    shExpMatch: shExpMatchPac,
+    weekdayRange: (wd1, wd2, gmt) => {
+      const now = new Date();
+      const d = gmt === 'GMT' ? now.getUTCDay() : now.getDay();
+      const d1 = DAYS[String(wd1 || '').toUpperCase()];
+      if (d1 === undefined) return false;
+      if (!wd2 || wd2 === 'GMT') return d === d1;
+      const d2 = DAYS[String(wd2 || '').toUpperCase()];
+      if (d2 === undefined) return false;
+      return d1 <= d2 ? (d >= d1 && d <= d2) : (d >= d1 || d <= d2);
+    },
+    dateRange: (...args) => {
+      const gmt = args[args.length - 1] === 'GMT';
+      const vals = gmt ? args.slice(0, -1) : args;
+      const now = new Date();
+      const curM = gmt ? now.getUTCMonth() : now.getMonth();
+      const curD = gmt ? now.getUTCDate() : now.getDate();
+      if (vals.length === 1) {
+        if (typeof vals[0] === 'string' && MONTHS[vals[0].toUpperCase()] !== undefined) {
+          return curM === MONTHS[vals[0].toUpperCase()];
+        }
+        return curD === Number(vals[0]);
+      }
+      return true;
+    },
+    timeRange: (...args) => {
+      const gmt = args[args.length - 1] === 'GMT';
+      const vals = gmt ? args.slice(0, -1) : args;
+      const now = new Date();
+      const curH = gmt ? now.getUTCHours() : now.getHours();
+      if (vals.length === 1) return curH === Number(vals[0]);
+      if (vals.length === 2) {
+        const h1 = Number(vals[0]);
+        const h2 = Number(vals[1]);
+        return h1 <= h2 ? (curH >= h1 && curH <= h2) : (curH >= h1 || curH <= h2);
+      }
+      return true;
+    },
+    alert: () => {}
+  };
+}
+
+async function loadPacScript(autoConfigUrl) {
+  const now = Date.now();
+  if (pacScriptCache.data && pacScriptCache.url === autoConfigUrl && now - pacScriptCache.ts < 15000) {
+    return pacScriptCache.data;
+  }
+  if (pacScriptCache.promise && pacScriptCache.url === autoConfigUrl) {
+    return pacScriptCache.promise;
+  }
+
+  const p = (async () => {
+    try {
+      let code = '';
+      if (/^https?:\/\//i.test(autoConfigUrl)) {
+        code = await fetchDirectRaw(autoConfigUrl, 5000);
+      } else if (/^file:\/\//i.test(autoConfigUrl)) {
+        const filePath = decodeURIComponent(new URL(autoConfigUrl).pathname).replace(/^\/([a-zA-Z]:)/, '$1');
+        code = fs.readFileSync(filePath, 'utf8');
+      } else if (fs.existsSync(autoConfigUrl)) {
+        code = fs.readFileSync(autoConfigUrl, 'utf8');
+      } else {
+        throw new Error(`Unsupported PAC URL: ${autoConfigUrl}`);
+      }
+
+      const script = new vm.Script(code, { filename: 'windows-proxy.pac' });
+      const needsDns = /\b(dnsResolve|isResolvable)\b/.test(code);
+      const data = { ok: true, script, needsDns, error: '' };
+      pacScriptCache = { url: autoConfigUrl, ts: Date.now(), promise: null, data };
+      return data;
+    } catch (err) {
+      const data = { ok: false, script: null, needsDns: false, error: err.message || 'PAC load error' };
+      pacScriptCache = { url: autoConfigUrl, ts: Date.now(), promise: null, data };
+      return data;
+    }
+  })();
+
+  pacScriptCache = { url: autoConfigUrl, ts: now, promise: p, data: null };
+  return p;
+}
+
+function parseHostPort(spec, defaultPort) {
+  let s = String(spec || '').trim();
+  let auth = '';
+  const atIdx = s.lastIndexOf('@');
+  if (atIdx > 0) {
+    auth = s.slice(0, atIdx);
+    s = s.slice(atIdx + 1);
+  }
+  let host = s;
+  let port = defaultPort;
+  if (s.startsWith('[')) {
+    const endBracket = s.indexOf(']');
+    if (endBracket > 0) {
+      host = s.slice(1, endBracket);
+      const rest = s.slice(endBracket + 1);
+      if (rest.startsWith(':')) port = Number(rest.slice(1)) || defaultPort;
+    }
+  } else {
+    const colon = s.lastIndexOf(':');
+    if (colon > 0) {
+      host = s.slice(0, colon);
+      port = Number(s.slice(colon + 1)) || defaultPort;
+    }
+  }
+  return { host: host.trim(), port, auth };
+}
+
+function parsePacDirectives(pacResult) {
+  const out = [];
+  const parts = String(pacResult || '').split(';');
+  for (const rawPart of parts) {
+    const part = rawPart.trim();
+    if (!part) continue;
+    const tokens = part.split(/\s+/);
+    const kind = tokens[0].toUpperCase();
+    if (kind === 'DIRECT') {
+      out.push({ type: 'direct', raw: 'DIRECT' });
+      continue;
+    }
+    const target = tokens[1];
+    if (!target) continue;
+    if (kind === 'PROXY' || kind === 'HTTP') {
+      const hp = parseHostPort(target, 8080);
+      if (hp.host) out.push({ type: 'http', ...hp, raw: `PROXY ${hp.host}:${hp.port}` });
+    } else if (kind === 'HTTPS') {
+      const hp = parseHostPort(target, 443);
+      if (hp.host) out.push({ type: 'https', ...hp, raw: `HTTPS ${hp.host}:${hp.port}` });
+    } else if (kind === 'SOCKS' || kind === 'SOCKS5') {
+      const hp = parseHostPort(target, 1080);
+      if (hp.host) out.push({ type: 'socks5', ...hp, raw: `SOCKS5 ${hp.host}:${hp.port}` });
+    } else if (kind === 'SOCKS4' || kind === 'SOCKS4A') {
+      const hp = parseHostPort(target, 1080);
+      if (hp.host) out.push({ type: 'socks4', ...hp, raw: `SOCKS4 ${hp.host}:${hp.port}` });
+    }
+  }
+  return out.length > 0 ? out : [{ type: 'direct', raw: 'DIRECT' }];
+}
+
+function parseProxyUrlToDirective(proxyUrl) {
+  const s = String(proxyUrl || '').trim();
+  if (!s) return null;
+  try {
+    const u = new URL(s.includes('://') ? s : `http://${s}`);
+    const proto = u.protocol.toLowerCase();
+    const auth = u.username ? `${decodeURIComponent(u.username)}:${decodeURIComponent(u.password || '')}` : '';
+    const host = u.hostname;
+    if (!host) return null;
+    if (proto === 'socks5:' || proto === 'socks5h:' || proto === 'socks:') {
+      const port = Number(u.port) || 1080;
+      return { type: 'socks5', host, port, auth, raw: `SOCKS5 ${host}:${port}` };
+    }
+    if (proto === 'socks4:' || proto === 'socks4a:') {
+      const port = Number(u.port) || 1080;
+      return { type: 'socks4', host, port, auth, raw: `SOCKS4 ${host}:${port}` };
+    }
+    if (proto === 'https:') {
+      const port = Number(u.port) || 443;
+      return { type: 'https', host, port, auth, raw: `HTTPS ${host}:${port}` };
+    }
+    const port = Number(u.port) || 8080;
+    return { type: 'http', host, port, auth, raw: `PROXY ${host}:${port}` };
+  } catch (_) {
+    return null;
+  }
+}
+
+function isHostBypassed(hostname, overrideList) {
+  if (!overrideList) return false;
+  const h = String(hostname || '').toLowerCase();
+  const entries = String(overrideList).split(/[;,]/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  for (const e of entries) {
+    if (e === '<local>' && !h.includes('.')) return true;
+    if (e === '*') return true;
+    if (e === h) return true;
+    if (e.startsWith('*.') && (h.endsWith(e.slice(1)) || h === e.slice(2))) return true;
+    if (e.startsWith('.') && h.endsWith(e)) return true;
+    if (e.includes('*') && shExpMatchPac(h, e)) return true;
+  }
+  return false;
+}
+
+function resolveManualProxyForUrl(cfg, parsedUrl) {
+  if (isHostBypassed(parsedUrl.hostname, cfg.proxyOverride)) {
+    return [{ type: 'direct', raw: 'DIRECT' }];
+  }
+  const server = String(cfg.proxyServer || '').trim();
+  if (!server) return [{ type: 'direct', raw: 'DIRECT' }];
+
+  const isHttps = parsedUrl.protocol === 'https:';
+  if (server.includes('=')) {
+    const map = {};
+    for (const part of server.split(';')) {
+      const eq = part.indexOf('=');
+      if (eq > 0) {
+        map[part.slice(0, eq).trim().toLowerCase()] = part.slice(eq + 1).trim();
+      }
+    }
+    const chosen = isHttps
+      ? (map.https || map.http || (map.socks ? `socks5://${map.socks}` : ''))
+      : (map.http || (map.socks ? `socks5://${map.socks}` : ''));
+    const dir = parseProxyUrlToDirective(chosen);
+    return dir ? [dir] : [{ type: 'direct', raw: 'DIRECT' }];
+  }
+
+  const dir = parseProxyUrlToDirective(server);
+  return dir ? [dir] : [{ type: 'direct', raw: 'DIRECT' }];
+}
+
+async function resolveProxyChainForUrl(targetUrl) {
+  const cfg = await readWindowsProxySettings();
+  const parsedUrl = new URL(targetUrl);
+
+  // 1. Windows "Use setup script" (AutoConfigURL / PAC)
+  if (cfg.autoConfigUrl) {
+    const pac = await loadPacScript(cfg.autoConfigUrl);
+    if (pac.ok && pac.script) {
+      const dnsCache = new Map();
+      if (pac.needsDns && !net.isIP(parsedUrl.hostname)) {
+        try {
+          const rec = await withTimeout(dns.lookup(parsedUrl.hostname, { family: 4 }), 1500, null);
+          if (rec && rec.address) dnsCache.set(parsedUrl.hostname.toLowerCase(), rec.address);
+        } catch (_) {}
+      }
+      try {
+        const sandbox = createPacSandbox(dnsCache);
+        const ctx = vm.createContext(sandbox);
+        pac.script.runInContext(ctx, { timeout: 500 });
+        if (typeof ctx.FindProxyForURL === 'function') {
+          const result = vm.runInContext(
+            `FindProxyForURL(${JSON.stringify(targetUrl)}, ${JSON.stringify(parsedUrl.hostname)})`,
+            ctx,
+            { timeout: 500 }
+          );
+          return {
+            chain: parsePacDirectives(result),
+            source: 'pac',
+            cfg,
+            pacError: ''
+          };
+        }
+      } catch (err) {
+        return {
+          chain: cfg.proxyEnable && cfg.proxyServer ? resolveManualProxyForUrl(cfg, parsedUrl) : [{ type: 'direct', raw: 'DIRECT' }],
+          source: 'pac',
+          cfg,
+          pacError: err.message || 'PAC execution error'
+        };
+      }
+    } else if (!cfg.proxyEnable) {
+      return { chain: [{ type: 'direct', raw: 'DIRECT' }], source: 'pac', cfg, pacError: pac.error || 'PAC load failed' };
+    }
+  }
+
+  // 2. Windows Manual Proxy (ProxyEnable=1)
+  if (cfg.proxyEnable && cfg.proxyServer) {
+    return {
+      chain: resolveManualProxyForUrl(cfg, parsedUrl),
+      source: 'manual',
+      cfg,
+      pacError: ''
+    };
+  }
+
+  // 3. Environment variables (HTTPS_PROXY / HTTP_PROXY / ALL_PROXY)
+  if (cfg.envHttps || cfg.envHttp || cfg.envAll) {
+    if (!isHostBypassed(parsedUrl.hostname, cfg.envNoProxy)) {
+      const chosen = parsedUrl.protocol === 'https:'
+        ? (cfg.envHttps || cfg.envAll || cfg.envHttp)
+        : (cfg.envHttp || cfg.envAll || cfg.envHttps);
+      const dir = parseProxyUrlToDirective(chosen);
+      if (dir) return { chain: [dir], source: 'env', cfg, pacError: '' };
+    }
+  }
+
+  return { chain: [{ type: 'direct', raw: 'DIRECT' }], source: 'direct', cfg, pacError: '' };
+}
+
+async function getActiveProxySummary() {
+  const cfg = await readWindowsProxySettings();
+  let pacLoaded = false;
+  let pacError = '';
+  if (cfg.autoConfigUrl) {
+    const pac = await loadPacScript(cfg.autoConfigUrl);
+    pacLoaded = !!pac.ok;
+    pacError = pac.error || '';
+  }
+  return {
+    mode: cfg.mode,
+    active: cfg.mode !== 'direct',
+    autoConfigUrl: cfg.autoConfigUrl || '',
+    proxyServer: cfg.proxyEnable ? (cfg.proxyServer || '') : '',
+    envProxy: cfg.envHttps || cfg.envAll || cfg.envHttp || '',
+    pacLoaded,
+    pacError
+  };
+}
+
+function openHttpConnectTunnel(proxy, targetHost, targetPort, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const sock = proxy.type === 'https'
+      ? tls.connect({ host: proxy.host, port: proxy.port, servername: proxy.host, timeout: timeoutMs })
+      : net.connect({ host: proxy.host, port: proxy.port });
+
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        sock.destroy();
+        reject(new Error(`Proxy CONNECT timeout (${proxy.host}:${proxy.port})`));
+      }
+    }, timeoutMs);
+    if (timer.unref) timer.unref();
+
+    const fail = (err) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        sock.destroy();
+        reject(err);
+      }
+    };
+
+    sock.once('error', fail);
+
+    const onConnected = () => {
+      const authHeader = proxy.auth
+        ? `Proxy-Authorization: Basic ${Buffer.from(proxy.auth).toString('base64')}\r\n`
+        : '';
+      const hostPort = `${targetHost.includes(':') ? `[${targetHost}]` : targetHost}:${targetPort}`;
+      sock.write(`CONNECT ${hostPort} HTTP/1.1\r\nHost: ${hostPort}\r\n${authHeader}Proxy-Connection: Keep-Alive\r\n\r\n`);
+    };
+
+    if (proxy.type === 'https') sock.once('secureConnect', onConnected);
+    else sock.once('connect', onConnected);
+
+    let headerBuf = Buffer.alloc(0);
+    const onData = (chunk) => {
+      headerBuf = Buffer.concat([headerBuf, chunk]);
+      const endIdx = headerBuf.indexOf('\r\n\r\n');
+      if (endIdx < 0) {
+        if (headerBuf.length > 16384) fail(new Error('Proxy CONNECT response too large'));
+        return;
+      }
+      sock.removeListener('data', onData);
+      const statusLine = headerBuf.subarray(0, endIdx).toString('latin1').split('\r\n')[0] || '';
+      const extra = headerBuf.subarray(endIdx + 4);
+      if (!/^HTTP\/\d\.\d\s+200\b/i.test(statusLine)) {
+        return fail(new Error(`Proxy CONNECT rejected: ${statusLine}`));
+      }
+      if (extra.length > 0) sock.unshift(extra);
+      settled = true;
+      clearTimeout(timer);
+      sock.removeListener('error', fail);
+      resolve(sock);
+    };
+    sock.on('data', onData);
+  });
+}
+
+function openSocks5Tunnel(proxy, targetHost, targetPort, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const sock = net.connect({ host: proxy.host, port: proxy.port });
+
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        sock.destroy();
+        reject(new Error(`SOCKS5 timeout (${proxy.host}:${proxy.port})`));
+      }
+    }, timeoutMs);
+    if (timer.unref) timer.unref();
+
+    const fail = (err) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        sock.destroy();
+        reject(err);
+      }
+    };
+
+    sock.once('error', fail);
+
+    let stage = 'greeting';
+    let buf = Buffer.alloc(0);
+
+    const sendConnect = () => {
+      stage = 'connect';
+      let addrPart;
+      if (net.isIP(targetHost) === 4) {
+        addrPart = Buffer.from([0x01, ...targetHost.split('.').map((x) => Number(x))]);
+      } else {
+        const hostBuf = Buffer.from(targetHost, 'utf8');
+        addrPart = Buffer.concat([Buffer.from([0x03, hostBuf.length]), hostBuf]);
+      }
+      const portBuf = Buffer.from([(targetPort >> 8) & 0xff, targetPort & 0xff]);
+      sock.write(Buffer.concat([Buffer.from([0x05, 0x01, 0x00]), addrPart, portBuf]));
+    };
+
+    sock.once('connect', () => {
+      if (proxy.auth) {
+        sock.write(Buffer.from([0x05, 0x02, 0x00, 0x02]));
+      } else {
+        sock.write(Buffer.from([0x05, 0x01, 0x00]));
+      }
+    });
+
+    const onData = (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      if (stage === 'greeting') {
+        if (buf.length < 2) return;
+        const ver = buf[0];
+        const method = buf[1];
+        buf = buf.subarray(2);
+        if (ver !== 0x05 || method === 0xff) return fail(new Error('SOCKS5 handshake rejected'));
+        if (method === 0x02 && proxy.auth) {
+          stage = 'auth';
+          const sep = proxy.auth.indexOf(':');
+          const u = Buffer.from(sep >= 0 ? proxy.auth.slice(0, sep) : proxy.auth, 'utf8');
+          const pw = Buffer.from(sep >= 0 ? proxy.auth.slice(sep + 1) : '', 'utf8');
+          sock.write(Buffer.concat([Buffer.from([0x01, u.length]), u, Buffer.from([pw.length]), pw]));
+        } else if (method === 0x00) {
+          sendConnect();
+        } else {
+          return fail(new Error(`Unsupported SOCKS5 auth method: ${method}`));
+        }
+      }
+      if (stage === 'auth') {
+        if (buf.length < 2) return;
+        const status = buf[1];
+        buf = buf.subarray(2);
+        if (status !== 0x00) return fail(new Error('SOCKS5 auth failed'));
+        sendConnect();
+      }
+      if (stage === 'connect') {
+        if (buf.length < 4) return;
+        if (buf[0] !== 0x05 || buf[1] !== 0x00) {
+          return fail(new Error(`SOCKS5 CONNECT failed (code ${buf[1]})`));
+        }
+        const atyp = buf[3];
+        let expectedLen = 4;
+        if (atyp === 0x01) expectedLen = 4 + 4 + 2;
+        else if (atyp === 0x04) expectedLen = 4 + 16 + 2;
+        else if (atyp === 0x03) {
+          if (buf.length < 5) return;
+          expectedLen = 4 + 1 + buf[4] + 2;
+        } else {
+          return fail(new Error(`Unknown SOCKS5 ATYP: ${atyp}`));
+        }
+        if (buf.length < expectedLen) return;
+        const extra = buf.subarray(expectedLen);
+        sock.removeListener('data', onData);
+        if (extra.length > 0) sock.unshift(extra);
+        settled = true;
+        clearTimeout(timer);
+        sock.removeListener('error', fail);
+        resolve(sock);
+      }
+    };
+    sock.on('data', onData);
+  });
+}
+
+function openSocks4Tunnel(proxy, targetHost, targetPort, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const sock = net.connect({ host: proxy.host, port: proxy.port });
+
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        sock.destroy();
+        reject(new Error(`SOCKS4 timeout (${proxy.host}:${proxy.port})`));
+      }
+    }, timeoutMs);
+    if (timer.unref) timer.unref();
+
+    const fail = (err) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        sock.destroy();
+        reject(err);
+      }
+    };
+
+    sock.once('error', fail);
+    sock.once('connect', () => {
+      const portBuf = Buffer.from([(targetPort >> 8) & 0xff, targetPort & 0xff]);
+      if (net.isIP(targetHost) === 4) {
+        const ipBuf = Buffer.from(targetHost.split('.').map((x) => Number(x)));
+        sock.write(Buffer.concat([Buffer.from([0x04, 0x01]), portBuf, ipBuf, Buffer.from([0x00])]));
+      } else {
+        // SOCKS4a: 0.0.0.1 + NULL + domain + NULL
+        sock.write(Buffer.concat([
+          Buffer.from([0x04, 0x01]),
+          portBuf,
+          Buffer.from([0x00, 0x00, 0x00, 0x01, 0x00]),
+          Buffer.from(targetHost, 'utf8'),
+          Buffer.from([0x00])
+        ]));
+      }
+    });
+
+    let buf = Buffer.alloc(0);
+    const onData = (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      if (buf.length < 8) return;
+      sock.removeListener('data', onData);
+      if (buf[1] !== 0x5a) return fail(new Error(`SOCKS4 CONNECT failed (code ${buf[1]})`));
+      const extra = buf.subarray(8);
+      if (extra.length > 0) sock.unshift(extra);
+      settled = true;
+      clearTimeout(timer);
+      sock.removeListener('error', fail);
+      resolve(sock);
+    };
+    sock.on('data', onData);
+  });
+}
+
+async function requestViaDirective(targetUrl, directive, opts = {}) {
+  const start = Date.now();
+  const timeoutMs = opts.timeout || 8000;
+  const parsed = new URL(targetUrl);
+  const isHttps = parsed.protocol === 'https:';
+  const targetPort = Number(parsed.port) || (isHttps ? 443 : 80);
+  const headers = { ...(opts.headers || {}) };
+
+  if (directive.type === 'direct') {
+    return new Promise((resolve, reject) => {
+      const client = isHttps ? https : http;
+      const reqOpts = {
+        timeout: timeoutMs,
+        headers,
+        maxHeaderSize: opts.maxHeaderSize || 65536
+      };
+      if (opts.agent !== undefined) reqOpts.agent = opts.agent;
+      const req = client.get(targetUrl, reqOpts, (res) => {
+        let body = '';
+        res.on('data', (c) => (body += c));
+        res.on('end', () => resolve({ statusCode: res.statusCode, headers: res.headers, body, ms: Date.now() - start, viaProxy: 'DIRECT' }));
+      });
+      req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
+      req.on('error', reject);
+    });
+  }
+
+  // Plain HTTP target via HTTP/HTTPS proxy (send full URL in request path)
+  if (!isHttps && (directive.type === 'http' || directive.type === 'https')) {
+    return new Promise((resolve, reject) => {
+      const client = directive.type === 'https' ? https : http;
+      const proxyHeaders = { ...headers, Host: parsed.host };
+      if (directive.auth) {
+        proxyHeaders['Proxy-Authorization'] = `Basic ${Buffer.from(directive.auth).toString('base64')}`;
+      }
+      const req = client.request({
+        host: directive.host,
+        port: directive.port,
+        method: 'GET',
+        path: targetUrl,
+        timeout: timeoutMs,
+        headers: proxyHeaders,
+        maxHeaderSize: opts.maxHeaderSize || 65536,
+        agent: false
+      }, (res) => {
+        let body = '';
+        res.on('data', (c) => (body += c));
+        res.on('end', () => resolve({ statusCode: res.statusCode, headers: res.headers, body, ms: Date.now() - start, viaProxy: directive.raw }));
+      });
+      req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
+      req.on('error', reject);
+      req.end();
+    });
+  }
+
+  // Tunneled connection: HTTP CONNECT (for HTTPS target) or SOCKS5 / SOCKS4a (for HTTP & HTTPS targets)
+  let rawSocket;
+  if (directive.type === 'http' || directive.type === 'https') {
+    rawSocket = await openHttpConnectTunnel(directive, parsed.hostname, targetPort, timeoutMs);
+  } else if (directive.type === 'socks5') {
+    rawSocket = await openSocks5Tunnel(directive, parsed.hostname, targetPort, timeoutMs);
+  } else if (directive.type === 'socks4') {
+    rawSocket = await openSocks4Tunnel(directive, parsed.hostname, targetPort, timeoutMs);
+  } else {
+    throw new Error(`Unsupported proxy type: ${directive.type}`);
+  }
+
+  const remainingMs = Math.max(1500, timeoutMs - (Date.now() - start));
+  return new Promise((resolve, reject) => {
+    const client = isHttps ? https : http;
+    let transportSocket = rawSocket;
+    if (isHttps) {
+      transportSocket = tls.connect({
+        socket: rawSocket,
+        servername: net.isIP(parsed.hostname) ? undefined : parsed.hostname
+      });
+    }
+    const req = client.request({
+      hostname: parsed.hostname,
+      port: targetPort,
+      path: `${parsed.pathname}${parsed.search}`,
+      method: 'GET',
+      headers,
+      timeout: remainingMs,
+      maxHeaderSize: opts.maxHeaderSize || 65536,
+      agent: false,
+      createConnection: () => transportSocket
+    }, (res) => {
       let body = '';
       res.on('data', (c) => (body += c));
-      res.on('end', () => resolve(body));
+      res.on('end', () => resolve({ statusCode: res.statusCode, headers: res.headers, body, ms: Date.now() - start, viaProxy: directive.raw }));
     });
     req.on('timeout', () => {
       req.destroy();
-      reject(new Error(`Таймаут запроса: ${url}`));
+      try { transportSocket.destroy(); } catch (_) {}
+      reject(new Error('timeout'));
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      try { transportSocket.destroy(); } catch (_) {}
+      reject(err);
+    });
+    req.end();
   });
+}
+
+async function proxyAwareGet(url, opts = {}) {
+  const { chain } = await resolveProxyChainForUrl(url);
+  let lastErr;
+  for (const directive of chain) {
+    try {
+      return await requestViaDirective(url, directive, opts);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error(`Request failed: ${url}`);
+}
+
+function directiveToCurlProxyArg(directive) {
+  if (!directive || directive.type === 'direct') return null;
+  const auth = directive.auth ? `${directive.auth}@` : '';
+  const host = directive.host.includes(':') ? `[${directive.host}]` : directive.host;
+  if (directive.type === 'socks5') return `socks5h://${auth}${host}:${directive.port}`;
+  if (directive.type === 'socks4') return `socks4a://${auth}${host}:${directive.port}`;
+  if (directive.type === 'https') return `https://${auth}${host}:${directive.port}`;
+  return `http://${auth}${host}:${directive.port}`;
+}
+
+/**
+ * 4. Opt-in Live External IP, Purity (Datacenter/VPN/Residential), Cloudflare Multi-Exit,
+ *    Live DNS Resolver Leak Test & Timezone/GeoID Cross-Check (inspired by ip.net.coffee/claude)
+ */
+async function fetchText(url, timeoutMs = 8000) {
+  const res = await proxyAwareGet(url, {
+    timeout: timeoutMs,
+    headers: { 'User-Agent': 'GeoGuard-Win11/2.1' }
+  });
+  return res.body;
 }
 
 async function fetchJson(url, timeoutMs = 8000) {
@@ -515,48 +1344,48 @@ async function fetchJson(url, timeoutMs = 8000) {
 const RESTRICTED_AI_COUNTRIES = new Set(['RU', 'BY', 'CN', 'HK', 'MO', 'IR', 'KP', 'SY', 'CU', 'VE']);
 
 function singleHttpsGet(url, agent, timeoutMs = 5500) {
-  return new Promise((resolve, reject) => {
-    const start = Date.now();
-    const client = url.startsWith('https://') ? https : http;
-    const req = client.get(url, {
-      timeout: timeoutMs,
-      agent,
-      maxHeaderSize: 65536,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
-        'Accept': 'text/plain, text/html, */*'
-      }
-    }, (res) => {
-      let body = '';
-      res.on('data', (c) => (body += c));
-      res.on('end', () => resolve({ statusCode: res.statusCode, body, ms: Date.now() - start }));
-    });
-    req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
-    req.on('error', reject);
+  return proxyAwareGet(url, {
+    timeout: timeoutMs,
+    agent,
+    maxHeaderSize: 65536,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+      'Accept': 'text/plain, text/html, */*'
+    }
   });
 }
 
-function curlGetTrace(url) {
-  return new Promise((resolve) => {
-    const start = Date.now();
-    execFile(
-      'curl.exe',
-      ['-sS', '--max-time', '5', '-H', 'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36', url],
-      { timeout: 6500, windowsHide: true },
-      (err, stdout) => {
-        if (err || !stdout) return resolve(null);
-        const parsed = {};
-        for (const line of stdout.split(/\r?\n/)) {
-          const idx = line.indexOf('=');
-          if (idx > 0) parsed[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+async function curlGetTrace(url) {
+  const { chain } = await resolveProxyChainForUrl(url);
+  for (const directive of chain) {
+    const proxyArg = directiveToCurlProxyArg(directive);
+    const args = ['-sS', '--max-time', '5'];
+    if (proxyArg) args.push('-x', proxyArg);
+    args.push('-H', 'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36', url);
+
+    const res = await new Promise((resolve) => {
+      const start = Date.now();
+      execFile(
+        'curl.exe',
+        args,
+        { timeout: 6500, windowsHide: true },
+        (err, stdout) => {
+          if (err || !stdout) return resolve(null);
+          const parsed = {};
+          for (const line of stdout.split(/\r?\n/)) {
+            const idx = line.indexOf('=');
+            if (idx > 0) parsed[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+          }
+          if (parsed.ip) {
+            return resolve({ map: parsed, ms: Date.now() - start, viaProxy: directive.raw });
+          }
+          resolve(null);
         }
-        if (parsed.ip) {
-          return resolve({ map: parsed, ms: Date.now() - start });
-        }
-        resolve(null);
-      }
-    );
-  });
+      );
+    });
+    if (res) return res;
+  }
+  return null;
 }
 
 async function fetchTraceFor(host, label, fallbackHost = null) {
@@ -568,11 +1397,13 @@ async function fetchTraceFor(host, label, fallbackHost = null) {
     const agent = new https.Agent({ keepAlive: true, maxSockets: 1 });
     const times = [];
     let map = null;
+    let viaProxy = 'DIRECT';
     try {
       for (let i = 0; i < 3; i++) {
         try {
           const res = await singleHttpsGet(url, agent, 5500);
           times.push(res.ms);
+          if (res.viaProxy) viaProxy = res.viaProxy;
           if (!map && res.body) {
             const parsed = {};
             for (const line of res.body.split(/\r?\n/)) {
@@ -600,6 +1431,7 @@ async function fetchTraceFor(host, label, fallbackHost = null) {
       const c1 = await curlGetTrace(url);
       if (c1 && c1.map) {
         map = c1.map;
+        if (c1.viaProxy) viaProxy = c1.viaProxy;
         times.length = 0;
         times.push(c1.ms);
         const c2 = await curlGetTrace(url);
@@ -624,6 +1456,7 @@ async function fetchTraceFor(host, label, fallbackHost = null) {
         warp: map.warp || 'off',
         tls: map.tls || '',
         http: map.http || '',
+        viaProxy,
         restricted: RESTRICTED_AI_COUNTRIES.has(loc)
       };
     }
@@ -631,54 +1464,58 @@ async function fetchTraceFor(host, label, fallbackHost = null) {
   return { label, host, reachable: false, errorReason: lastError, latencyMs: 0, pingSamples: 0, ip: '', loc: '', colo: '', restricted: false };
 }
 
-function checkOpenAiApiGeo() {
-  return new Promise((resolve) => {
-    const start = Date.now();
-    const req = https.get('https://api.openai.com/v1/models', {
+async function checkOpenAiApiGeo() {
+  const start = Date.now();
+  try {
+    const res = await proxyAwareGet('https://api.openai.com/v1/models', {
       timeout: 6500,
       headers: { 'User-Agent': 'GeoGuard-Win11/2.1' }
-    }, (res) => {
-      let body = '';
-      res.on('data', (c) => (body += c));
-      res.on('end', () => {
-        const latencyMs = Date.now() - start;
-        if (res.statusCode === 401) {
-          resolve({ status: 'supported', code: 401, latencyMs, i18nKey: 'apiOpenAiAllowed', label: '🟢 Регион разрешён (HTTP 401)' });
-        } else if (res.statusCode === 403 || body.includes('unsupported_country')) {
-          resolve({ status: 'blocked', code: res.statusCode, latencyMs, i18nKey: 'apiOpenAiBlocked', label: '🔴 Регион заблокирован OpenAI (HTTP 403)' });
-        } else {
-          resolve({ status: 'unknown', code: res.statusCode, latencyMs, i18nKey: 'apiHttpReply', label: `🟡 Ответ HTTP ${res.statusCode}` });
-        }
-      });
     });
-    req.on('timeout', () => { req.destroy(); resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, i18nKey: 'apiTimeout', label: '⚪ Таймаут' }); });
-    req.on('error', () => resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, i18nKey: 'apiUnreachable', label: '⚪ Недоступен' }));
-  });
+    const latencyMs = res.ms || (Date.now() - start);
+    if (res.statusCode === 401) {
+      return { status: 'supported', code: 401, latencyMs, viaProxy: res.viaProxy, i18nKey: 'apiOpenAiAllowed', label: '🟢 Регион разрешён (HTTP 401)' };
+    }
+    if (res.statusCode === 403 || (res.body && res.body.includes('unsupported_country'))) {
+      return { status: 'blocked', code: res.statusCode, latencyMs, viaProxy: res.viaProxy, i18nKey: 'apiOpenAiBlocked', label: '🔴 Регион заблокирован OpenAI (HTTP 403)' };
+    }
+    return { status: 'unknown', code: res.statusCode, latencyMs, viaProxy: res.viaProxy, i18nKey: 'apiHttpReply', label: `🟡 Ответ HTTP ${res.statusCode}` };
+  } catch (err) {
+    const isTimeout = err && String(err.message || '').toLowerCase().includes('timeout');
+    return {
+      status: 'unreachable',
+      code: 0,
+      latencyMs: Date.now() - start,
+      i18nKey: isTimeout ? 'apiTimeout' : 'apiUnreachable',
+      label: isTimeout ? '⚪ Таймаут' : '⚪ Недоступен'
+    };
+  }
 }
 
-function checkAnthropicApiGeo() {
-  return new Promise((resolve) => {
-    const start = Date.now();
-    const req = https.get('https://api.anthropic.com/v1/messages', {
+async function checkAnthropicApiGeo() {
+  const start = Date.now();
+  try {
+    const res = await proxyAwareGet('https://api.anthropic.com/v1/messages', {
       timeout: 6500,
       headers: { 'User-Agent': 'GeoGuard-Win11/2.1' }
-    }, (res) => {
-      let body = '';
-      res.on('data', (c) => (body += c));
-      res.on('end', () => {
-        const latencyMs = Date.now() - start;
-        if (res.statusCode === 401 || res.statusCode === 405 || res.statusCode === 400) {
-          resolve({ status: 'supported', code: res.statusCode, latencyMs, i18nKey: 'apiAvailable', label: `🟢 Доступен (HTTP ${res.statusCode})` });
-        } else if (res.statusCode === 403) {
-          resolve({ status: 'blocked', code: 403, latencyMs, i18nKey: 'apiWafBlocked', label: '🔴 Ограничен / WAF (HTTP 403)' });
-        } else {
-          resolve({ status: 'unknown', code: res.statusCode, latencyMs, i18nKey: 'apiHttpReply', label: `🟡 Ответ HTTP ${res.statusCode}` });
-        }
-      });
     });
-    req.on('timeout', () => { req.destroy(); resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, i18nKey: 'apiTimeout', label: '⚪ Таймаут' }); });
-    req.on('error', () => resolve({ status: 'unreachable', code: 0, latencyMs: Date.now() - start, i18nKey: 'apiUnreachable', label: '⚪ Недоступен' }));
-  });
+    const latencyMs = res.ms || (Date.now() - start);
+    if (res.statusCode === 401 || res.statusCode === 405 || res.statusCode === 400) {
+      return { status: 'supported', code: res.statusCode, latencyMs, viaProxy: res.viaProxy, i18nKey: 'apiAvailable', label: `🟢 Доступен (HTTP ${res.statusCode})` };
+    }
+    if (res.statusCode === 403) {
+      return { status: 'blocked', code: 403, latencyMs, viaProxy: res.viaProxy, i18nKey: 'apiWafBlocked', label: '🔴 Ограничен / WAF (HTTP 403)' };
+    }
+    return { status: 'unknown', code: res.statusCode, latencyMs, viaProxy: res.viaProxy, i18nKey: 'apiHttpReply', label: `🟡 Ответ HTTP ${res.statusCode}` };
+  } catch (err) {
+    const isTimeout = err && String(err.message || '').toLowerCase().includes('timeout');
+    return {
+      status: 'unreachable',
+      code: 0,
+      latencyMs: Date.now() - start,
+      i18nKey: isTimeout ? 'apiTimeout' : 'apiUnreachable',
+      label: isTimeout ? '⚪ Таймаут' : '⚪ Недоступен'
+    };
+  }
 }
 
 async function fetchLiveDnsResolvers() {
@@ -753,6 +1590,7 @@ async function fetchIpPurity(ip) {
 }
 
 async function runLiveIpLeakTest(winGeoName, winTimeZoneId) {
+  const proxyInfo = await getActiveProxySummary();
   let ipInfo = null;
   try {
     const d = await fetchJson('https://ipwho.is/', 7000);
@@ -950,6 +1788,7 @@ async function runLiveIpLeakTest(winGeoName, winTimeZoneId) {
 
   return {
     checkedAt: new Date().toISOString(),
+    proxyInfo,
     ipInfo,
     cfTrace,
     routes,
@@ -975,12 +1814,14 @@ async function probeUrlLatency(url, label, group) {
   const agent = isHttps ? new https.Agent({ keepAlive: true, maxSockets: 1 }) : new http.Agent({ keepAlive: true, maxSockets: 1 });
   const times = [];
   let statusCode = 0;
+  let viaProxy = 'DIRECT';
   try {
     for (let i = 0; i < 3; i++) {
       try {
         const res = await singleHttpsGet(url, agent, 5500);
         times.push(res.ms);
         statusCode = res.statusCode;
+        if (res.viaProxy) viaProxy = res.viaProxy;
       } catch (_) {
         if (i === 0) break;
       }
@@ -997,7 +1838,8 @@ async function probeUrlLatency(url, label, group) {
     reachable,
     statusCode,
     latencyMs: avgMs,
-    pingSamples: times.length
+    pingSamples: times.length,
+    viaProxy
   };
 }
 
@@ -1076,11 +1918,11 @@ async function checkSingleService(serviceId) {
 
   if (def.mode === 'openai_api') {
     const res = await checkOpenAiApiGeo();
-    return { ...def, reachable: res.status !== 'unreachable', apiResult: res, latencyMs: res.latencyMs };
+    return { ...def, reachable: res.status !== 'unreachable', apiResult: res, latencyMs: res.latencyMs, viaProxy: res.viaProxy || 'DIRECT' };
   }
   if (def.mode === 'anthropic_api') {
     const res = await checkAnthropicApiGeo();
-    return { ...def, reachable: res.status !== 'unreachable', apiResult: res, latencyMs: res.latencyMs };
+    return { ...def, reachable: res.status !== 'unreachable', apiResult: res, latencyMs: res.latencyMs, viaProxy: res.viaProxy || 'DIRECT' };
   }
   if (def.mode === 'http') {
     const res = await probeUrlLatency(`https://${def.host}`, def.label, def.tag);
@@ -1088,6 +1930,7 @@ async function checkSingleService(serviceId) {
       ...def,
       reachable: res.reachable,
       latencyMs: res.latencyMs,
+      viaProxy: res.viaProxy || 'DIRECT',
       apiResult: {
         status: res.reachable ? 'supported' : 'unreachable',
         code: res.statusCode,
@@ -1127,6 +1970,8 @@ async function runWithConcurrency(items, limit, worker) {
  * 6. Full Read-Only Multi-Service Check Suite (inspired by ip.net.coffee: /, /ip, /claude, /gpt, /link, /cloudflare)
  */
 async function runServicesCheckSuite(winGeoName, winTimeZoneId) {
+  // Always refresh Windows proxy / PAC settings at the start of a full check
+  invalidateProxyCache();
   // Run base IP + IPv4/IPv6 first so they don't contend with 25 TLS handshakes
   const [baseTest, ipv4Only, ipv6Or4] = await Promise.all([
     runLiveIpLeakTest(winGeoName, winTimeZoneId),
@@ -1170,8 +2015,6 @@ async function runServicesCheckSuite(winGeoName, winTimeZoneId) {
     ipv6Exit: ipv6Leak
   };
 }
-
-const net = require('net');
 
 async function checkDnsblBlacklists(ip) {
   // DNSBL only applies to IPv4
@@ -1248,23 +2091,21 @@ async function checkCommonPorts(ip) {
 }
 
 async function fetchRdapWhois(ip) {
-  const tryUrl = (url, redirects = 0) => new Promise((resolve) => {
-    if (redirects > 3) return resolve(null);
-    const client = url.startsWith('https://') ? https : http;
-    const req = client.get(url, { timeout: 5500, headers: { 'User-Agent': 'GeoGuard-Win11/2.2', 'Accept': 'application/rdap+json, application/json' } }, (res) => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        res.resume();
-        return resolve(tryUrl(res.headers.location, redirects + 1));
-      }
-      let body = '';
-      res.on('data', (c) => (body += c));
-      res.on('end', () => {
-        try { resolve(JSON.parse(body)); } catch (_) { resolve(null); }
+  const tryUrl = async (url, redirects = 0) => {
+    if (redirects > 3) return null;
+    try {
+      const res = await proxyAwareGet(url, {
+        timeout: 5500,
+        headers: { 'User-Agent': 'GeoGuard-Win11/2.2', 'Accept': 'application/rdap+json, application/json' }
       });
-    });
-    req.on('timeout', () => { req.destroy(); resolve(null); });
-    req.on('error', () => resolve(null));
-  });
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers && res.headers.location) {
+        return tryUrl(new URL(res.headers.location, url).toString(), redirects + 1);
+      }
+      return JSON.parse(res.body);
+    } catch (_) {
+      return null;
+    }
+  };
 
   const rdap = await tryUrl(`https://rdap.org/ip/${encodeURIComponent(ip)}`);
   if (!rdap) return null;
@@ -1803,5 +2644,14 @@ module.exports = {
   checkSingleService,
   inspectIpDeep,
   scanExifGpsFolder,
-  scanExifGpsBuffers
+  scanExifGpsBuffers,
+  getActiveProxySummary,
+  resolveProxyChainForUrl,
+  _proxyInternals: {
+    loadPacScript,
+    parsePacDirectives,
+    createPacSandbox,
+    requestViaDirective,
+    isHostBypassed
+  }
 };
