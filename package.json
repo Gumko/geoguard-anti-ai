@@ -1,6 +1,6 @@
 {
   "name": "geoguard-anti-ai",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Аудит и выборочная блокировка утечек геолокации и телеметрии Windows",
   "main": "server.js",
   "scripts": {
