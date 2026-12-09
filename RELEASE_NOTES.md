@@ -1,23 +1,23 @@
-### EN — What's New in v1.0.4
+### EN — What's New in v1.0.5
 
-- **Windows PAC Setup Script Support ("Use setup script"):** The **IP & Routes Check** tab now automatically reads Windows PAC scripts (`AutoConfigURL`) and routes each service check according to your PAC rules instead of falling back to a direct ISP connection (fixes #4).
-- **Windows System Proxy & Environment Proxy Support:** Also honors manual Windows system proxies (with bypass exceptions) and proxy environment variables across HTTP, HTTPS, SOCKS5 (with remote DNS), and SOCKS4a.
-- **Clear Proxy Route Indicators:** Shows an active PAC/proxy banner in **IP & Routes Check**, adds a per-service route badge (`PROXY` / `SOCKS5`) in the 31-service table, and displays active Windows PAC URLs in the **System** tab's Proxy card.
+- **Fixed Local Server Disconnect Under PAC / Proxy Connections (fixes #5):** Fixed an unhandled socket `ECONNRESET` / `EPIPE` error when a proxy tunnel closed or reset during **IP & Routes Check**, which could crash the local GeoGuard server process.
+- **Resilient Local Server & Watchdog:** Added global unhandled-error protection (errors are logged into Debug Report instead of terminating the app) and extended the minimized-window idle watchdog to 30 minutes.
+- **Proxy-Aware Update Checks & Version Sync:** Update checks now also follow Windows PAC / system proxy settings, and the reported app version is synced to `v1.0.5`.
 
 <details>
-<summary><b>Русский (RU) — Что нового в v1.0.4</b></summary>
+<summary><b>Русский (RU) — Что нового в v1.0.5</b></summary>
 
-- **Поддержка сценария настройки прокси Windows (PAC):** раздел **«Проверка IP и маршрутов»** теперь автоматически учитывает настройку Windows «Использовать сценарий настройки» (`AutoConfigURL`) и проверяет каждый сервис по правилам вашего PAC-файла вместо прямого доступа через провайдера (исправляет #4).
-- **Поддержка ручного системного прокси и переменных окружения:** учитываются ручной прокси Windows (с исключениями) и системные переменные прокси для HTTP, HTTPS, SOCKS5 (с удалённым DNS) и SOCKS4a.
-- **Наглядная индикация маршрута в интерфейсе:** в разделе **«Проверка IP и маршрутов»** отображается баннер активного PAC/прокси, в таблице 31 сервиса — бейдж маршрута (`PROXY` / `SOCKS5`), а в карточке прокси на вкладке **«Система»** — адрес активного PAC-сценария.
+- **Исправлена потеря связи с локальным сервером при работе через PAC / прокси (исправляет #5):** устранена неперехваченная ошибка сокета (`ECONNRESET` / `EPIPE`) при обрыве туннеля прокси во время «Проверки IP и маршрутов», которая могла завершать процесс локального сервера GeoGuard.
+- **Повышена устойчивость локального сервера:** добавлена глобальная защита от неперехваченных ошибок сокетов (ошибки теперь записываются в Debug Report вместо падения процесса), а таймаут фонового простоя свёрнутого окна увеличен до 30 минут.
+- **Проверка обновлений через системный прокси и синхронизация версии:** проверка обновлений теперь также учитывает PAC / системный прокси Windows, а версия в интерфейсе синхронизирована с `v1.0.5`.
 
 </details>
 
 <details>
-<summary><b>简体中文 (ZH) — v1.0.4 更新内容</b></summary>
+<summary><b>简体中文 (ZH) — v1.0.5 更新内容</b></summary>
 
-- **支持 Windows 自动配置脚本（PAC）：** **IP 与路由检测** 页面现在会自动读取 Windows 的「使用设置脚本」（`AutoConfigURL`），按 PAC 规则逐项路由检测，不再误走运营商直连（修复 #4）。
-- **支持 Windows 系统代理与环境变量代理：** 同时支持手动系统代理（含绕过列表）及环境变量代理，兼容 HTTP、HTTPS、SOCKS5（远程 DNS）与 SOCKS4a。
-- **清晰的代理路由标识：** 在 **IP 与路由检测** 顶部显示当前生效的 PAC/代理横幅，在 31 项服务列表中标注路由徽章（`PROXY` / `SOCKS5`），并在 **系统** 页面的代理卡片中显示 PAC 地址。
+- **修复使用 PAC / 代理时本地服务断开的问题（修复 #5）：** 修复了在「IP 与路由检测」期间代理隧道意外重置（`ECONNRESET` / `EPIPE`）导致未捕获异常并终止本地 GeoGuard 服务进程的问题。
+- **增强本地服务稳定性：** 添加全局未捕获异常保护（错误仅记录到 Debug Report 而不导致进程崩溃），并将最小化窗口的空闲超时延长至 30 分钟。
+- **更新检测支持系统代理并同步版本号：** 更新检查现同样遵循 Windows PAC / 系统代理设置，界面版本号已同步至 `v1.0.5`。
 
 </details>

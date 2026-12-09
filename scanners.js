@@ -997,6 +997,7 @@ function openHttpConnectTunnel(proxy, targetHost, targetPort, timeoutMs) {
     };
 
     sock.once('error', fail);
+    sock.once('close', () => fail(new Error(`Proxy closed connection (${proxy.host}:${proxy.port})`)));
 
     const onConnected = () => {
       const authHeader = proxy.auth
@@ -1026,6 +1027,8 @@ function openHttpConnectTunnel(proxy, targetHost, targetPort, timeoutMs) {
       if (extra.length > 0) sock.unshift(extra);
       settled = true;
       clearTimeout(timer);
+      // Keep a safety error listener attached so async ECONNRESET before/during TLS handoff can never crash Node
+      sock.on('error', () => {});
       sock.removeListener('error', fail);
       resolve(sock);
     };
@@ -1057,6 +1060,7 @@ function openSocks5Tunnel(proxy, targetHost, targetPort, timeoutMs) {
     };
 
     sock.once('error', fail);
+    sock.once('close', () => fail(new Error(`SOCKS5 closed connection (${proxy.host}:${proxy.port})`)));
 
     let stage = 'greeting';
     let buf = Buffer.alloc(0);
@@ -1130,6 +1134,7 @@ function openSocks5Tunnel(proxy, targetHost, targetPort, timeoutMs) {
         if (extra.length > 0) sock.unshift(extra);
         settled = true;
         clearTimeout(timer);
+        sock.on('error', () => {});
         sock.removeListener('error', fail);
         resolve(sock);
       }
@@ -1162,6 +1167,7 @@ function openSocks4Tunnel(proxy, targetHost, targetPort, timeoutMs) {
     };
 
     sock.once('error', fail);
+    sock.once('close', () => fail(new Error(`SOCKS4 closed connection (${proxy.host}:${proxy.port})`)));
     sock.once('connect', () => {
       const portBuf = Buffer.from([(targetPort >> 8) & 0xff, targetPort & 0xff]);
       if (net.isIP(targetHost) === 4) {
@@ -1189,6 +1195,7 @@ function openSocks4Tunnel(proxy, targetHost, targetPort, timeoutMs) {
       if (extra.length > 0) sock.unshift(extra);
       settled = true;
       clearTimeout(timer);
+      sock.on('error', () => {});
       sock.removeListener('error', fail);
       resolve(sock);
     };
@@ -1265,39 +1272,62 @@ async function requestViaDirective(targetUrl, directive, opts = {}) {
 
   const remainingMs = Math.max(1500, timeoutMs - (Date.now() - start));
   return new Promise((resolve, reject) => {
+    let settled = false;
     const client = isHttps ? https : http;
     let transportSocket = rawSocket;
-    if (isHttps) {
-      transportSocket = tls.connect({
-        socket: rawSocket,
-        servername: net.isIP(parsed.hostname) ? undefined : parsed.hostname
+    let req = null;
+
+    const cleanup = () => {
+      try { if (transportSocket && !transportSocket.destroyed) transportSocket.destroy(); } catch (_) {}
+      try { if (rawSocket && !rawSocket.destroyed) rawSocket.destroy(); } catch (_) {}
+    };
+    const failOnce = (err) => {
+      if (settled) return;
+      settled = true;
+      try { if (req) req.destroy(); } catch (_) {}
+      cleanup();
+      reject(err instanceof Error ? err : new Error(String(err || 'Proxy request failed')));
+    };
+    const doneOnce = (val) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(val);
+    };
+
+    rawSocket.on('error', failOnce);
+
+    try {
+      if (isHttps) {
+        transportSocket = tls.connect({
+          socket: rawSocket,
+          servername: net.isIP(parsed.hostname) ? undefined : parsed.hostname
+        });
+        transportSocket.on('error', failOnce);
+      }
+      req = client.request({
+        hostname: parsed.hostname,
+        port: targetPort,
+        path: `${parsed.pathname}${parsed.search}`,
+        method: 'GET',
+        headers,
+        timeout: remainingMs,
+        maxHeaderSize: opts.maxHeaderSize || 65536,
+        agent: false,
+        createConnection: () => transportSocket
+      }, (res) => {
+        let body = '';
+        res.on('data', (c) => (body += c));
+        res.on('error', failOnce);
+        res.on('aborted', () => failOnce(new Error('Response aborted')));
+        res.on('end', () => doneOnce({ statusCode: res.statusCode, headers: res.headers, body, ms: Date.now() - start, viaProxy: directive.raw }));
       });
+      req.on('timeout', () => failOnce(new Error('timeout')));
+      req.on('error', failOnce);
+      req.end();
+    } catch (err) {
+      failOnce(err);
     }
-    const req = client.request({
-      hostname: parsed.hostname,
-      port: targetPort,
-      path: `${parsed.pathname}${parsed.search}`,
-      method: 'GET',
-      headers,
-      timeout: remainingMs,
-      maxHeaderSize: opts.maxHeaderSize || 65536,
-      agent: false,
-      createConnection: () => transportSocket
-    }, (res) => {
-      let body = '';
-      res.on('data', (c) => (body += c));
-      res.on('end', () => resolve({ statusCode: res.statusCode, headers: res.headers, body, ms: Date.now() - start, viaProxy: directive.raw }));
-    });
-    req.on('timeout', () => {
-      req.destroy();
-      try { transportSocket.destroy(); } catch (_) {}
-      reject(new Error('timeout'));
-    });
-    req.on('error', (err) => {
-      try { transportSocket.destroy(); } catch (_) {}
-      reject(err);
-    });
-    req.end();
   });
 }
 
@@ -2647,6 +2677,7 @@ module.exports = {
   scanExifGpsBuffers,
   getActiveProxySummary,
   resolveProxyChainForUrl,
+  proxyAwareGet,
   _proxyInternals: {
     loadPacScript,
     parsePacDirectives,
