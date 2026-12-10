@@ -5,6 +5,8 @@ const { execFileSync } = require('child_process');
 const ROOT = __dirname;
 const DIST = path.join(ROOT, 'dist');
 const PUBLIC_DIR = path.join(ROOT, 'public');
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version || '1.0.0';
+const WIN_FILE_VERSION = PKG_VERSION.split('.').concat(['0', '0', '0', '0']).slice(0, 4).join('.');
 
 if (!fs.existsSync(DIST)) {
   fs.mkdirSync(DIST, { recursive: true });
@@ -18,7 +20,8 @@ const wrappedModules = moduleFiles.map((id) => {
   return `${JSON.stringify(id)}: function(require, module, exports, __filename, __dirname) {\n${code}\n}`;
 }).join(',\n');
 
-const entryCode = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+const entryCode = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8')
+  .replace(/const APP_VERSION = '[^']+';/, `const APP_VERSION = '${PKG_VERSION}';`);
 
 const bundle = `
 (function() {
@@ -227,8 +230,8 @@ if (fs.existsSync(logoIcoPath)) {
       '--icon', `1,${logoIcoPath}`,
       '--product-name', 'GeoGuard Anti-AI',
       '--file-description', 'GeoGuard Anti-AI',
-      '--product-version', '1.0.3.0',
-      '--file-version', '1.0.3.0',
+      '--product-version', WIN_FILE_VERSION,
+      '--file-version', WIN_FILE_VERSION,
       '--original-filename', 'GeoGuard-Anti-AI.exe'
     ],
     'resedit-cli'

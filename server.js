@@ -1,7 +1,16 @@
 const http = require('http');
 const https = require('https');
+const tls = require('tls');
 const fs = require('fs');
-const APP_VERSION = '1.0.6';
+
+// Trust Windows System Root CAs (corporate proxies, DLP, antivirus HTTPS inspection) alongside Node's bundled CAs
+try {
+  if (typeof tls.getCACertificates === 'function' && typeof tls.setDefaultCACertificates === 'function') {
+    const mergedCas = [...new Set([...tls.getCACertificates('default'), ...tls.getCACertificates('system')])];
+    if (mergedCas.length > 0) tls.setDefaultCACertificates(mergedCas);
+  }
+} catch (_) {}
+const APP_VERSION = '1.0.7';
 const GITHUB_REPO = 'Gumko/geoguard-anti-ai';
 const os = require('os');
 const path = require('path');

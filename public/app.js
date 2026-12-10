@@ -137,6 +137,10 @@ async function init() {
   }
   try {
     const meta = await api('/api/meta');
+    if (meta.version) {
+      const verEl = document.getElementById('aboutVersionTag');
+      if (verEl) verEl.textContent = `v${meta.version}`;
+    }
     state.categories = meta.categories;
     state.sources = meta.sources;
     state.splitDefs = meta.splitServices || [];
