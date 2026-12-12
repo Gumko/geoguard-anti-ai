@@ -1,30 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0f294a"/>
-      <stop offset="100%" stop-color="#071120"/>
-    </linearGradient>
-    <linearGradient id="ring" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#34d399"/>
-    </linearGradient>
-  </defs>
+  <!-- Deep navy rounded tile matching AgentWard brand palette -->
+  <rect width="128" height="128" rx="22" fill="#121d31"/>
 
-  <!-- Crisp dark-blue rounded tile -->
-  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#bg)" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="3"/>
+  <!-- TOP HALF (#ffffff): Angular Shield Shoulders + Upper G -->
+  <!-- Left upper bracket -->
+  <polygon points="28,36 40,32 40,40 36,41.5 36,62 28,62" fill="#ffffff"/>
+  <!-- Right upper bracket -->
+  <polygon points="100,36 88,32 88,40 92,41.5 92,62 100,62" fill="#ffffff"/>
+  <!-- Upper geometric G with shield apex -->
+  <path fill="#ffffff" fill-rule="evenodd" d="
+    M64 16
+    L84 31
+    L84 37
+    L75 37
+    L75 34.5
+    L64 26.2
+    L53 34.5
+    L53 53.5
+    L75 53.5
+    L75 48
+    L64 48
+    L64 41
+    L84 41
+    L84 62
+    L44 62
+    L44 31
+    Z
+  "/>
 
-  <!-- Bold high-contrast radar ring & 4 cardinal ticks -->
-  <circle cx="64" cy="64" r="40" stroke="url(#ring)" stroke-width="7.5"/>
-  <line x1="64" y1="10" x2="64" y2="26" stroke="#7dd3fc" stroke-width="8" stroke-linecap="round"/>
-  <line x1="64" y1="102" x2="64" y2="118" stroke="#34d399" stroke-width="8" stroke-linecap="round"/>
-  <line x1="10" y1="64" x2="26" y2="64" stroke="#7dd3fc" stroke-width="8" stroke-linecap="round"/>
-  <line x1="102" y1="64" x2="118" y2="64" stroke="#34d399" stroke-width="8" stroke-linecap="round"/>
-
-  <!-- Solid high-contrast white Geo Pin -->
-  <path d="M64 34C50.7 34 40 44.7 40 58C40 74.5 64 96 64 96C64 96 88 74.5 88 58C88 44.7 77.3 34 64 34Z" fill="#f8fafc"/>
-  <circle cx="64" cy="57" r="9.5" fill="#0b1a30"/>
-
-  <!-- Bold diagonal block slash with crisp cutout -->
-  <line x1="28" y1="100" x2="100" y2="28" stroke="#091528" stroke-width="17" stroke-linecap="round"/>
-  <line x1="28" y1="100" x2="100" y2="28" stroke="#34d399" stroke-width="9.5" stroke-linecap="round"/>
+  <!-- BOTTOM HALF (#1fa8ef): Angular Shield Flanks + Lower G -->
+  <!-- Left lower bracket -->
+  <polygon points="28,66 36,66 36,83.5 40,86.5 40,95 28,86" fill="#1fa8ef"/>
+  <!-- Right lower bracket -->
+  <polygon points="100,66 92,66 92,83.5 88,86.5 88,95 100,86" fill="#1fa8ef"/>
+  <!-- Lower geometric G with pointed shield base -->
+  <path fill="#1fa8ef" fill-rule="evenodd" d="
+    M44 66
+    L84 66
+    L84 74.5
+    L53 74.5
+    L53 92.5
+    L64 100.8
+    L75 92.5
+    L75 87
+    L64 87
+    L64 79.5
+    L84 79.5
+    L84 97
+    L64 112
+    L44 97
+    Z
+  "/>
 </svg>
