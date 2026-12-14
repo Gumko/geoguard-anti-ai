@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GeoGuard Anti-AI — Geolocation Leak & Telemetry Audit</title>
-  <link rel="icon" type="image/svg+xml" href="/logo.svg?v=3" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg?v=4" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -13,7 +13,7 @@
     <!-- Top Bar -->
     <header class="topbar">
       <div class="brand">
-        <div class="brand-logo"><img src="/logo.svg?v=3" alt="GeoGuard Anti-AI" width="40" height="40" /></div>
+        <div class="brand-logo"><img src="/logo.svg?v=4" alt="GeoGuard Anti-AI" width="40" height="40" /></div>
         <div>
           <h1>GeoGuard <span class="accent">Anti-AI</span></h1>
         </div>
@@ -117,6 +117,9 @@
       </button>
       <button class="main-tab main-tab-diag" data-tab="exif">
         <span class="tab-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span data-i18n="tabExif">Photo GPS Scanner</span>
+      </button>
+      <button class="main-tab main-tab-diag" data-tab="ai_hygiene">
+        <span data-i18n="tabAiHygiene">🤖 AI Hygiene</span> <span class="tab-count hidden" id="countAiHygiene">0</span>
       </button>
     </nav>
 
@@ -372,13 +375,55 @@
         <div id="exifResult" class="exif-result hidden"></div>
       </div>
     </section>
+
+    <!-- ==================== TAB 6: AI PROVIDER HYGIENE ==================== -->
+    <section id="panel-ai_hygiene" class="tab-panel hidden">
+      <div class="card mb-16">
+        <div class="section-head">
+          <h3 data-i18n="aiHygTitle">🤖 AI Provider Hygiene & Trace Cleanup</h3>
+          <span class="muted small" data-i18n="aiHygSub">Audit and wipe telemetry spools, device IDs, Electron cookies, MSIX containers, and old session traces</span>
+        </div>
+
+        <div class="provider-bar" id="aiHygieneProviderBar">
+          <button type="button" class="provider-pill active" data-ai-provider="claude">
+            <span>Claude Code &amp; Desktop</span>
+            <span class="provider-vendor">Anthropic</span>
+          </button>
+          <button type="button" class="provider-pill disabled" disabled title="Coming in a future release">
+            <span>ChatGPT &amp; Codex CLI</span>
+            <span class="provider-soon" data-i18n="aiHygSoon">Soon</span>
+          </button>
+          <button type="button" class="provider-pill disabled" disabled title="Coming in a future release">
+            <span>Cursor IDE</span>
+            <span class="provider-soon" data-i18n="aiHygSoon">Soon</span>
+          </button>
+          <button type="button" class="provider-pill disabled" disabled title="Coming in a future release">
+            <span>Gemini CLI</span>
+            <span class="provider-soon" data-i18n="aiHygSoon">Soon</span>
+          </button>
+        </div>
+
+        <div class="hygiene-actions">
+          <button type="button" id="btnScanAiHygiene" class="btn btn-primary" data-i18n="btnScanAiHygiene">🔍 Scan Claude Traces</button>
+          <button type="button" id="btnClaudeHardenSettings" class="btn btn-secondary" data-ai-action="harden_settings" data-i18n="btnClaudeHardenSettings">🛡️ Harden settings.json</button>
+          <button type="button" id="btnClaudeCleanTelemetry" class="btn btn-secondary" data-ai-action="clean_telemetry_ids" data-i18n="btnClaudeCleanTelemetry">🧹 Reset Telemetry &amp; Device IDs</button>
+          <button type="button" id="btnClaudeCleanSessions" class="btn btn-secondary" data-ai-action="clean_sessions_history" data-i18n="btnClaudeCleanSessions">📝 Wipe Session History</button>
+          <button type="button" id="btnClaudeFullReset" class="btn btn-danger-outline" data-ai-action="full_account_reset" data-i18n="btnClaudeFullReset">☢️ Full Account &amp; Trace Reset</button>
+        </div>
+
+        <div id="aiHygieneActionResult" class="hidden mb-10"></div>
+        <div id="aiHygieneRoot">
+          <div class="empty-state" data-i18n="aiHygIdle">Click "Scan Claude Traces" to inspect .claude.json identifiers, offline telemetry spools, MSIX/Electron cookies, and Windows Credential Manager entries.</div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <!-- First-Launch Welcome Language Modal -->
   <div id="welcomeLangModal" class="modal-backdrop welcome-backdrop hidden">
     <div class="modal-box welcome-box">
       <div class="welcome-logo">
-        <img src="/logo.svg?v=3" alt="GeoGuard Anti-AI" width="58" height="58" />
+        <img src="/logo.svg?v=4" alt="GeoGuard Anti-AI" width="58" height="58" />
       </div>
       <h2 class="welcome-app-title">GeoGuard <span class="accent">Anti-AI</span></h2>
       <p class="welcome-lang-heading">Language • Язык • 选择语言</p>
@@ -400,7 +445,7 @@
   <div id="aboutModal" class="modal-backdrop hidden">
     <div class="modal-box">
       <div class="modal-head">
-        <h2><span data-i18n="aboutTitle">ℹ️ About GeoGuard Anti-AI</span> <span id="aboutVersionTag" class="ver-tag">v1.0.7</span></h2>
+        <h2><span data-i18n="aboutTitle">ℹ️ About GeoGuard Anti-AI</span> <span id="aboutVersionTag" class="ver-tag">v1.1.0</span></h2>
         <button id="btnCloseAbout" class="btn-xs" data-i18n="btnClose">✕ Close</button>
       </div>
       <p class="small mb-10" style="color:var(--accent);font-weight:600;" data-i18n="subtitle">Windows geolocation leak, browser, network & AI telemetry audit</p>

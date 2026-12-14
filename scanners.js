@@ -2664,8 +2664,363 @@ function scanExifGpsFolder(folderPath) {
   };
 }
 
+/**
+ * 9. Modular AI Provider Trace & Hygiene Scanner (Extensible per provider: claude, future: openai, cursor, gemini)
+ *    Strictly read-only — never exposes secrets, tokens, emails, or prompt content; only keys, counts, and sizes.
+ */
+const AI_HYGIENE_PROVIDERS = [
+  { id: 'claude', name: 'Claude Code & Desktop', vendor: 'Anthropic', supported: true },
+  { id: 'openai', name: 'ChatGPT Desktop & Codex CLI', vendor: 'OpenAI', supported: false },
+  { id: 'cursor', name: 'Cursor IDE', vendor: 'Anysphere', supported: false },
+  { id: 'gemini', name: 'Gemini CLI & Antigravity', vendor: 'Google', supported: false }
+];
+
+const CLAUDE_IDENTITY_KEYS = [
+  'userID',
+  'machineID',
+  'remoteControlMachineId',
+  'anonymousId',
+  'oauthAccount',
+  'firstStartTime',
+  'firstStartVersion',
+  'cachedGrowthBookFeatures',
+  'cachedFeatureFlags',
+  'cachedExperimentFeatures',
+  'cachedExperimentData',
+  'cachedStatsigGates',
+  'cachedDynamicConfigs'
+];
+
+const CLAUDE_HARDENING_ENV_KEYS = [
+  'CLAUDE_CODE_DISABLE_1P_EVENT_LOGGING',
+  'DISABLE_ERROR_REPORTING',
+  'DISABLE_BUG_COMMAND',
+  'DISABLE_FEEDBACK_COMMAND',
+  'CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY',
+  'CLAUDE_CODE_ATTRIBUTION_HEADER',
+  'CLAUDE_CODE_HIDE_ACCOUNT_INFO',
+  'CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL',
+  'CLAUDE_CODE_DISABLE_CLOUD_MDM',
+  'DISABLE_INSTALLATION_CHECKS',
+  'CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF'
+];
+
+function statTreeSafe(targetPath, maxDepth = 4, maxFiles = 2000) {
+  let exists = false;
+  let files = 0;
+  let bytes = 0;
+  try {
+    if (!fs.existsSync(targetPath)) return { exists: false, files: 0, bytes: 0 };
+    exists = true;
+    const st = fs.statSync(targetPath);
+    if (!st.isDirectory()) return { exists: true, files: 1, bytes: st.size || 0 };
+  } catch (_) {
+    return { exists: false, files: 0, bytes: 0 };
+  }
+
+  function walk(dir, depth) {
+    if (depth > maxDepth || files >= maxFiles) return;
+    let items;
+    try {
+      items = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (_) {
+      return;
+    }
+    for (const item of items) {
+      if (files >= maxFiles) break;
+      const full = path.join(dir, item.name);
+      if (item.isDirectory()) {
+        walk(full, depth + 1);
+      } else {
+        files++;
+        try {
+          bytes += fs.statSync(full).size || 0;
+        } catch (_) {}
+      }
+    }
+  }
+  walk(targetPath, 0);
+  return { exists, files, bytes };
+}
+
+async function scanClaudeTraces() {
+  const home = os.homedir();
+  const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
+  const localAppData = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+  const programData = process.env.ProgramData || 'C:\\ProgramData';
+  const tempDir = os.tmpdir();
+
+  // 1. Inspect ~/.claude.json (names of identity/cache keys ONLY — never raw values!)
+  const claudeJsonPath = path.join(home, '.claude.json');
+  const claudeJson = {
+    exists: false,
+    bytes: 0,
+    foundIdentityKeys: [],
+    hasOAuthAccount: false,
+    projectCount: 0,
+    backupFilesCount: 0
+  };
+  try {
+    if (fs.existsSync(claudeJsonPath)) {
+      claudeJson.exists = true;
+      claudeJson.bytes = fs.statSync(claudeJsonPath).size || 0;
+      const parsed = JSON.parse(fs.readFileSync(claudeJsonPath, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        for (const k of CLAUDE_IDENTITY_KEYS) {
+          if (parsed[k] !== undefined && parsed[k] !== null && parsed[k] !== '') {
+            claudeJson.foundIdentityKeys.push(k);
+          }
+        }
+        claudeJson.hasOAuthAccount = Boolean(parsed.oauthAccount && typeof parsed.oauthAccount === 'object');
+        if (parsed.projects && typeof parsed.projects === 'object') {
+          claudeJson.projectCount = Object.keys(parsed.projects).length;
+        }
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const homeEntries = fs.readdirSync(home);
+    claudeJson.backupFilesCount = homeEntries.filter((n) => /^\.claude\.json\.(backup|corrupted)\./i.test(n)).length;
+  } catch (_) {}
+
+  // 2. Inspect ~/.claude/settings.json hardening status
+  const claudeDir = path.join(home, '.claude');
+  const settingsPath = path.join(claudeDir, 'settings.json');
+  const settingsAudit = {
+    exists: false,
+    skipWebFetchPreflight: false,
+    cleanupPeriodDays: null,
+    attributionClean: false,
+    envKeysSetInSettings: [],
+    missingRecommendedEnv: []
+  };
+  try {
+    if (fs.existsSync(settingsPath)) {
+      settingsAudit.exists = true;
+      const s = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+      if (s && typeof s === 'object') {
+        settingsAudit.skipWebFetchPreflight = s.skipWebFetchPreflight === true;
+        if (typeof s.cleanupPeriodDays === 'number') settingsAudit.cleanupPeriodDays = s.cleanupPeriodDays;
+        if (s.attribution && typeof s.attribution === 'object') {
+          settingsAudit.attributionClean = s.attribution.commit === '' && s.attribution.pr === '';
+        }
+        if (s.env && typeof s.env === 'object') {
+          for (const k of CLAUDE_HARDENING_ENV_KEYS) {
+            if (s.env[k] !== undefined && String(s.env[k]).length > 0) {
+              settingsAudit.envKeysSetInSettings.push(k);
+            }
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  // 3. CLI directories, offline telemetry spool, plaintext transcripts & temp
+  const cliDirs = {
+    telemetrySpool: statTreeSafe(path.join(claudeDir, 'telemetry')),
+    statsigCache: statTreeSafe(path.join(claudeDir, 'statsig')),
+    debugLogs: statTreeSafe(path.join(claudeDir, 'debug')),
+    projectsTranscripts: statTreeSafe(path.join(claudeDir, 'projects')),
+    historyJsonl: statTreeSafe(path.join(claudeDir, 'history.jsonl')),
+    fileHistory: statTreeSafe(path.join(claudeDir, 'file-history')),
+    shellSnapshots: statTreeSafe(path.join(claudeDir, 'shell-snapshots')),
+    pasteCache: statTreeSafe(path.join(claudeDir, 'paste-cache')),
+    sessionEnv: statTreeSafe(path.join(claudeDir, 'session-env')),
+    statsCache: statTreeSafe(path.join(claudeDir, 'stats-cache.json')),
+    credentialsJson: statTreeSafe(path.join(claudeDir, '.credentials.json')),
+    nodeCliCache: statTreeSafe(path.join(localAppData, 'claude-cli-nodejs')),
+    userCacheCli: statTreeSafe(path.join(home, '.cache', 'claude-cli-nodejs'))
+  };
+
+  let tempFiles = 0;
+  let tempBytes = 0;
+  try {
+    for (const name of fs.readdirSync(tempDir)) {
+      if (/^claude/i.test(name)) {
+        const st = statTreeSafe(path.join(tempDir, name), 3, 500);
+        tempFiles += st.files;
+        tempBytes += st.bytes;
+      }
+    }
+  } catch (_) {}
+  cliDirs.tempArtifacts = { exists: tempFiles > 0, files: tempFiles, bytes: tempBytes };
+
+  // 4. Claude Desktop (both Squirrel/Roaming AND hidden Windows 11 MSIX container!)
+  const roamingClaude = statTreeSafe(path.join(appData, 'Claude'), 3, 1500);
+  const localClaude = statTreeSafe(path.join(localAppData, 'Claude'), 3, 1500);
+  const squirrelClaude = statTreeSafe(path.join(localAppData, 'AnthropicClaude'), 2, 500);
+  const programDataClaude = statTreeSafe(path.join(programData, 'Claude'), 3, 500);
+
+  let msixPackageName = '';
+  let msixRoaming = { exists: false, files: 0, bytes: 0 };
+  let msixLocal = { exists: false, files: 0, bytes: 0 };
+  let msixNodeCli = { exists: false, files: 0, bytes: 0 };
+  let msixHasElectronData = false;
+  try {
+    const pkgsDir = path.join(localAppData, 'Packages');
+    if (fs.existsSync(pkgsDir)) {
+      const match = fs.readdirSync(pkgsDir).find((n) => /^Claude_/i.test(n));
+      if (match) {
+        msixPackageName = match;
+        const pkgRoot = path.join(pkgsDir, match);
+        msixRoaming = statTreeSafe(path.join(pkgRoot, 'LocalCache', 'Roaming', 'Claude'), 3, 1500);
+        msixLocal = statTreeSafe(path.join(pkgRoot, 'LocalCache', 'Local', 'Claude'), 3, 1500);
+        msixNodeCli = statTreeSafe(path.join(pkgRoot, 'LocalCache', 'Local', 'claude-cli-nodejs'), 3, 500);
+        msixHasElectronData = msixRoaming.files > 0 || msixLocal.files > 0 || msixNodeCli.files > 0;
+      }
+    }
+  } catch (_) {}
+
+  const desktop = {
+    roaming: roamingClaude,
+    local: localClaude,
+    squirrel: squirrelClaude,
+    programData: programDataClaude,
+    msixPackageName,
+    msixRoaming,
+    msixLocal,
+    msixNodeCli,
+    msixHasElectronData,
+    hasElectronCookies:
+      fs.existsSync(path.join(appData, 'Claude', 'Network', 'Cookies')) ||
+      fs.existsSync(path.join(appData, 'Claude', 'Local State')) ||
+      (msixPackageName && (
+        fs.existsSync(path.join(localAppData, 'Packages', msixPackageName, 'LocalCache', 'Roaming', 'Claude', 'Network', 'Cookies')) ||
+        fs.existsSync(path.join(localAppData, 'Packages', msixPackageName, 'LocalCache', 'Roaming', 'Claude', 'Local State'))
+      ))
+  };
+
+  // 5. Fast PowerShell probe for OS-level hooks: Credential Manager, NativeMessagingHosts, Processes, CoworkVMService, OS Env
+  const psScript = `
+$out = @{
+  runningProcesses = @()
+  coworkService = 'not_installed'
+  credManagerTargets = @()
+  nativeMessagingKeys = @()
+  runAutostart = $false
+  osEnvKeysSet = @()
+}
+try {
+  $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Claude|claude|cowork-svc)$' }
+  $out.runningProcesses = @($procs | Select-Object -ExpandProperty ProcessName -Unique)
+} catch {}
+try {
+  $svc = Get-Service -Name 'CoworkVMService' -ErrorAction SilentlyContinue
+  if ($svc) { $out.coworkService = "$($svc.Status)".ToLower() }
+} catch {}
+try {
+  $cmdOut = cmdkey /list 2>$null | Out-String
+  $matches = [regex]::Matches($cmdOut, '(?im)^\\s*(?:Target|Конечный объект|目标|Ziel|Cible|Destino|Destinazione|ターゲット)[^:]*:\\s*(.+)$')
+  foreach ($m in $matches) {
+    $t = $m.Groups[1].Value.Trim()
+    if ($t -match 'claude|anthropic') { $out.credManagerTargets += $t }
+  }
+} catch {}
+$nmPaths = @(
+  'HKCU:\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.anthropic.claude_browser_extension',
+  'HKCU:\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.anthropic.claude_browser_extension',
+  'HKCU:\\Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts\\com.anthropic.claude_browser_extension',
+  'HKLM:\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.anthropic.claude_browser_extension',
+  'HKLM:\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.anthropic.claude_browser_extension'
+)
+foreach ($p in $nmPaths) {
+  if (Test-Path -LiteralPath $p) { $out.nativeMessagingKeys += ($p -replace '^HKCU:\\\\', 'HKCU\\' -replace '^HKLM:\\\\', 'HKLM\\') }
+}
+try {
+  $runVal = Get-ItemProperty -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'Claude' -ErrorAction SilentlyContinue
+  if ($runVal -and $runVal.Claude) { $out.runAutostart = $true }
+} catch {}
+$checkEnv = @(${CLAUDE_HARDENING_ENV_KEYS.map((k) => `'${k}'`).join(',')})
+foreach ($k in $checkEnv) {
+  $v = [Environment]::GetEnvironmentVariable($k, 'User')
+  if (-not $v) { $v = [Environment]::GetEnvironmentVariable($k, 'Machine') }
+  if ($v) { $out.osEnvKeysSet += $k }
+}
+$out | ConvertTo-Json -Depth 4 -Compress
+`;
+  let osState = {
+    runningProcesses: [],
+    coworkService: 'not_installed',
+    credManagerTargets: [],
+    nativeMessagingKeys: [],
+    runAutostart: false,
+    osEnvKeysSet: []
+  };
+  try {
+    const { stdout } = await runPowerShell(psScript, 12000);
+    const parsed = parsePsJson(stdout);
+    if (parsed && typeof parsed === 'object') {
+      osState = {
+        runningProcesses: Array.isArray(parsed.runningProcesses) ? parsed.runningProcesses : [],
+        coworkService: parsed.coworkService || 'not_installed',
+        credManagerTargets: Array.isArray(parsed.credManagerTargets) ? parsed.credManagerTargets : [],
+        nativeMessagingKeys: Array.isArray(parsed.nativeMessagingKeys) ? parsed.nativeMessagingKeys : [],
+        runAutostart: Boolean(parsed.runAutostart),
+        osEnvKeysSet: Array.isArray(parsed.osEnvKeysSet) ? parsed.osEnvKeysSet : []
+      };
+    }
+  } catch (_) {}
+
+  const combinedEnvSet = new Set([...settingsAudit.envKeysSetInSettings, ...osState.osEnvKeysSet]);
+  settingsAudit.combinedEnvCount = combinedEnvSet.size;
+  settingsAudit.totalRecommendedEnv = CLAUDE_HARDENING_ENV_KEYS.length;
+  settingsAudit.missingRecommendedEnv = CLAUDE_HARDENING_ENV_KEYS.filter((k) => !combinedEnvSet.has(k));
+  settingsAudit.fullyHardened =
+    settingsAudit.skipWebFetchPreflight &&
+    settingsAudit.attributionClean &&
+    settingsAudit.missingRecommendedEnv.length === 0;
+
+  // Compute issue count for tab badge
+  let issuesCount = 0;
+  if (claudeJson.foundIdentityKeys.length > 0) issuesCount++;
+  if (!settingsAudit.fullyHardened) issuesCount++;
+  if (cliDirs.telemetrySpool.files > 0 || cliDirs.statsigCache.files > 0 || cliDirs.tempArtifacts.files > 0) issuesCount++;
+  if (cliDirs.projectsTranscripts.files > 0 || cliDirs.historyJsonl.exists || cliDirs.credentialsJson.exists) issuesCount++;
+  if (desktop.roaming.files > 0 || desktop.msixHasElectronData || desktop.local.files > 0) issuesCount++;
+  if (osState.credManagerTargets.length > 0 || osState.nativeMessagingKeys.length > 0) issuesCount++;
+
+  const totalTraceBytes =
+    claudeJson.bytes +
+    cliDirs.telemetrySpool.bytes +
+    cliDirs.statsigCache.bytes +
+    cliDirs.debugLogs.bytes +
+    cliDirs.projectsTranscripts.bytes +
+    cliDirs.historyJsonl.bytes +
+    cliDirs.fileHistory.bytes +
+    cliDirs.shellSnapshots.bytes +
+    cliDirs.pasteCache.bytes +
+    cliDirs.sessionEnv.bytes +
+    cliDirs.tempArtifacts.bytes +
+    cliDirs.nodeCliCache.bytes +
+    desktop.roaming.bytes +
+    desktop.local.bytes +
+    desktop.msixRoaming.bytes +
+    desktop.msixLocal.bytes +
+    desktop.msixNodeCli.bytes;
+
+  return {
+    provider: 'claude',
+    scannedAt: new Date().toISOString(),
+    providers: AI_HYGIENE_PROVIDERS,
+    issuesCount,
+    totalTraceBytes,
+    claudeJson,
+    settingsAudit,
+    cliDirs,
+    desktop,
+    osState
+  };
+}
+
+async function scanAiProviderTraces(providerId = 'claude') {
+  if (providerId === 'claude') return scanClaudeTraces();
+  throw new Error(`Unsupported AI hygiene provider: ${providerId}`);
+}
+
 module.exports = {
   SPLIT_SERVICES,
+  AI_HYGIENE_PROVIDERS,
   scanAiAppsAndHistory,
   scanInstalledBrowsers,
   scanNetworkDeep,
@@ -2675,6 +3030,7 @@ module.exports = {
   inspectIpDeep,
   scanExifGpsFolder,
   scanExifGpsBuffers,
+  scanAiProviderTraces,
   getActiveProxySummary,
   resolveProxyChainForUrl,
   proxyAwareGet,

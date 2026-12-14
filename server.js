@@ -10,7 +10,7 @@ try {
     if (mergedCas.length > 0) tls.setDefaultCACertificates(mergedCas);
   }
 } catch (_) {}
-const APP_VERSION = '1.0.7';
+const APP_VERSION = '1.1.0';
 const GITHUB_REPO = 'Gumko/geoguard-anti-ai';
 const os = require('os');
 const path = require('path');
@@ -29,10 +29,12 @@ const {
   applyPreset,
   restoreAll,
   clearLocationCache,
-  generateExportScript
+  generateExportScript,
+  runAiProviderAction
 } = require('./engine');
 const {
   SPLIT_SERVICES,
+  AI_HYGIENE_PROVIDERS,
   scanAiAppsAndHistory,
   scanInstalledBrowsers,
   scanNetworkDeep,
@@ -42,6 +44,7 @@ const {
   inspectIpDeep,
   scanExifGpsFolder,
   scanExifGpsBuffers,
+  scanAiProviderTraces,
   proxyAwareGet
 } = require('./scanners');
 
@@ -165,7 +168,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/meta' && req.method === 'GET') {
-      return sendJson(res, 200, { version: APP_VERSION, repo: GITHUB_REPO, categories: CATEGORIES, sources: GITHUB_SOURCES, splitServices: SPLIT_SERVICES });
+      return sendJson(res, 200, { version: APP_VERSION, repo: GITHUB_REPO, categories: CATEGORIES, sources: GITHUB_SOURCES, splitServices: SPLIT_SERVICES, aiHygieneProviders: AI_HYGIENE_PROVIDERS });
     }
 
     if (pathname === '/api/check-update' && req.method === 'GET') {
@@ -258,6 +261,21 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const data = scanExifGpsFolder(body.folderPath || '');
       return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/ai-hygiene' && req.method === 'GET') {
+      const provider = url.searchParams.get('provider') || 'claude';
+      const data = await scanAiProviderTraces(provider);
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/ai-hygiene/action' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const provider = body.provider || 'claude';
+      if (!body.action) return sendJson(res, 400, { error: 'Требуется action' });
+      const actionResult = await runAiProviderAction(provider, body.action);
+      const scan = await scanAiProviderTraces(provider);
+      return sendJson(res, 200, { actionResult, scan });
     }
 
     if (pathname === '/api/scan-exif-files' && req.method === 'POST') {

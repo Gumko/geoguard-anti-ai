@@ -2029,3 +2029,182 @@ body {
   background: rgba(239, 68, 68, 0.11) !important;
   animation: vulnBorderPulse 1.6s ease-in-out infinite;
 }
+
+/* ==================== TAB 6: AI HYGIENE ==================== */
+.provider-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.provider-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.provider-pill.active {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(31, 168, 239, 0.12));
+  border-color: var(--accent);
+  color: #fff;
+  box-shadow: 0 3px 12px rgba(56, 189, 248, 0.18);
+}
+
+.provider-pill.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.provider-vendor {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.provider-soon {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  background: rgba(148, 163, 184, 0.14);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.hygiene-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.btn-danger-outline {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: #f87171;
+  color: #fff;
+}
+
+.hygiene-summary-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.hygiene-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 14px;
+}
+
+.hygiene-card {
+  background: rgba(11, 15, 23, 0.65);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hygiene-card.has-traces {
+  border-color: rgba(250, 204, 21, 0.45);
+}
+
+.hygiene-card.clean-card {
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+.hygiene-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  color: #f1f5f9;
+}
+
+.hygiene-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12.5px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.09);
+}
+
+.hygiene-kv:last-child {
+  border-bottom: none;
+}
+
+.hygiene-kv-label {
+  color: var(--muted);
+}
+
+.hygiene-kv-val {
+  color: #e2e8f0;
+  text-align: right;
+  font-family: Consolas, 'Cascadia Code', monospace;
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.hygiene-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.hygiene-tag {
+  font-size: 11px;
+  font-family: Consolas, monospace;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  color: #fde047;
+}
+
+.hygiene-tag.ok {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: #6ee7b7;
+}
+
+.hygiene-tag.danger {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fca5a5;
+}
+
+.hygiene-note {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}

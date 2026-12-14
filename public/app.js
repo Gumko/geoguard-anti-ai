@@ -8,6 +8,9 @@ const state = {
   aiAudit: null,
   browsers: [],
   networkDeep: null,
+  aiHygiene: null,
+  aiHygieneProvider: 'claude',
+  aiHygieneBusy: false,
   activeTab: 'system',
   servicesAutoChecked: false,
   activeSystemSubCat: 'all',
@@ -160,6 +163,9 @@ window.onGeoGuardLangChange = () => {
   if (state.lastServicesRes) {
     renderServicesResults();
   }
+  if (state.aiHygiene) {
+    renderAiHygiene();
+  }
   renderBrowserLangConflict();
   if (state.activeBannerKey) {
     const label = document.getElementById('scanProgressText');
@@ -246,7 +252,10 @@ async function runScanEverything() {
   activeScanAllPromise = (async () => {
     try {
       await runFullScan(true);
-      await handleServicesCheck();
+      await Promise.all([
+        handleServicesCheck(),
+        handleScanAiHygiene(true)
+      ]);
     } finally {
       activeScanAllPromise = null;
       btnAll.disabled = false;
@@ -1211,6 +1220,9 @@ function switchMainTab(tabName) {
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
   const target = document.getElementById(`panel-${tabName}`);
   if (target) target.classList.remove('hidden');
+  if (tabName === 'ai_hygiene' && !state.aiHygiene && !state.aiHygieneBusy) {
+    handleScanAiHygiene(true);
+  }
 }
 
 async function handleToggle(ruleId, protect) {
@@ -2384,6 +2396,11 @@ function bindEvents() {
     });
   });
   document.getElementById('btnScanExif').addEventListener('click', handleScanExif);
+  const btnScanAiHyg = document.getElementById('btnScanAiHygiene');
+  if (btnScanAiHyg) btnScanAiHyg.addEventListener('click', () => handleScanAiHygiene(false));
+  document.querySelectorAll('[data-ai-action]').forEach((btn) => {
+    btn.addEventListener('click', () => handleAiHygieneAction(btn.getAttribute('data-ai-action')));
+  });
   document.getElementById('btnBrowseExif').addEventListener('click', () => {
     const fileInput = document.getElementById('exifFileInput');
     fileInput.value = '';
@@ -2481,7 +2498,7 @@ function bindEvents() {
     card.addEventListener('click', () => {
       const next = card.dataset.quickfilter;
       state.activeFilter = state.activeFilter === next ? 'all' : next;
-      if (state.activeTab === 'services') {
+      if (state.activeTab === 'services' || state.activeTab === 'exif' || state.activeTab === 'ai_hygiene') {
         switchMainTab('system');
       }
       if (state.activeTab === 'system') {
@@ -2492,6 +2509,232 @@ function bindEvents() {
       renderRuleLists();
     });
   });
+}
+
+function formatBytes(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function setAiHygieneButtonsDisabled(disabled) {
+  const scanBtn = document.getElementById('btnScanAiHygiene');
+  if (scanBtn) {
+    scanBtn.disabled = disabled;
+    scanBtn.textContent = disabled ? t('btnScanAiHygieneBusy') : t('btnScanAiHygiene');
+  }
+  document.querySelectorAll('[data-ai-action]').forEach((b) => { b.disabled = disabled; });
+}
+
+async function handleScanAiHygiene(silent = false) {
+  if (state.aiHygieneBusy) return;
+  state.aiHygieneBusy = true;
+  setAiHygieneButtonsDisabled(true);
+  try {
+    const provider = state.aiHygieneProvider || 'claude';
+    state.aiHygiene = await api(`/api/ai-hygiene?provider=${encodeURIComponent(provider)}`);
+    renderAiHygiene();
+  } catch (err) {
+    if (!silent) showToast(err.message, 'error');
+  } finally {
+    state.aiHygieneBusy = false;
+    setAiHygieneButtonsDisabled(false);
+  }
+}
+
+async function handleAiHygieneAction(action) {
+  if (!action || state.aiHygieneBusy) return;
+  const confirmKeyMap = {
+    harden_settings: 'aiHygConfirmHarden',
+    clean_telemetry_ids: 'aiHygConfirmTelemetry',
+    clean_sessions_history: 'aiHygConfirmSessions',
+    full_account_reset: 'aiHygConfirmFull'
+  };
+  const ok = await showConfirmDialog(
+    t(confirmKeyMap[action] || 'aiHygConfirmTelemetry'),
+    t('aiHygConfirmTitle'),
+    t('aiHygConfirmOk')
+  );
+  if (!ok) return;
+
+  state.aiHygieneBusy = true;
+  setAiHygieneButtonsDisabled(true);
+  const resBox = document.getElementById('aiHygieneActionResult');
+  try {
+    const resp = await api('/api/ai-hygiene/action', {
+      method: 'POST',
+      body: JSON.stringify({ provider: state.aiHygieneProvider || 'claude', action })
+    });
+    if (resp.scan) state.aiHygiene = resp.scan;
+    renderAiHygiene();
+    const ar = resp.actionResult || {};
+    const uCount = Array.isArray(ar.updated) ? ar.updated.length : 0;
+    const rCount = Array.isArray(ar.removed) ? ar.removed.length : 0;
+    const sList = Array.isArray(ar.skipped) ? ar.skipped : [];
+    const lines = [
+      `<strong>✅ ${escapeHtml(t('aiHygActionDone', { action, u: uCount, r: rCount }))}</strong>`
+    ];
+    if (ar.backupDir) {
+      lines.push(`<div class="small muted mt-6">${escapeHtml(t('aiHygActionBackup', { dir: ar.backupDir }))}</div>`);
+    }
+    if (sList.length > 0) {
+      lines.push(`<div class="small warn-text mt-6">${escapeHtml(t('aiHygActionSkipped', { n: sList.length, items: sList.slice(0, 5).join(', ') }))}</div>`);
+    }
+    if (ar.browserCookieReminder) {
+      lines.push(`<div class="small mt-6" style="color:#facc15;">⚠️ ${escapeHtml(t('aiHygActionCookieRemind'))}</div>`);
+    }
+    if (resBox) {
+      resBox.innerHTML = `<div class="ok-box">${lines.join('')}</div>`;
+      resBox.classList.remove('hidden');
+    }
+    showToast(t('aiHygActionDone', { action, u: uCount, r: rCount }), 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    state.aiHygieneBusy = false;
+    setAiHygieneButtonsDisabled(false);
+  }
+}
+
+function renderAiHygiene() {
+  const data = state.aiHygiene;
+  const root = document.getElementById('aiHygieneRoot');
+  if (!root || !data) return;
+
+  const badge = document.getElementById('countAiHygiene');
+  const tabBtn = document.querySelector('.main-tab[data-tab="ai_hygiene"]');
+  if (badge) {
+    badge.textContent = String(data.issuesCount || 0);
+    badge.classList.remove('hidden');
+  }
+  if (tabBtn) {
+    tabBtn.classList.toggle('has-vuln', (data.issuesCount || 0) > 0);
+    tabBtn.classList.toggle('all-safe', (data.issuesCount || 0) === 0);
+  }
+
+  const cj = data.claudeJson || {};
+  const sa = data.settingsAudit || {};
+  const cd = data.cliDirs || {};
+  const dt = data.desktop || {};
+  const osSt = data.osState || {};
+
+  const kv = (label, val, cls = '') => `
+    <div class="hygiene-kv">
+      <span class="hygiene-kv-label">${escapeHtml(label)}</span>
+      <span class="hygiene-kv-val ${cls}">${val}</span>
+    </div>`;
+
+  const fmtStat = (st) => (st && (st.files > 0 || st.exists))
+    ? `${st.files} (${formatBytes(st.bytes)})`
+    : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`;
+
+  const idTags = (cj.foundIdentityKeys || []).length > 0
+    ? `<div class="hygiene-tags">${cj.foundIdentityKeys.map((k) => `<span class="hygiene-tag${k === 'oauthAccount' || k === 'userID' || k === 'machineID' || k === 'remoteControlMachineId' ? ' danger' : ''}">${escapeHtml(k)}</span>`).join('')}</div>`
+    : `<div class="hygiene-tags"><span class="hygiene-tag ok">${escapeHtml(t('aiHygClean'))}</span></div>`;
+
+  const missingEnvTags = (sa.missingRecommendedEnv || []).length > 0
+    ? `<div class="hygiene-tags">${sa.missingRecommendedEnv.map((k) => `<span class="hygiene-tag">${escapeHtml(k)}</span>`).join('')}</div>`
+    : `<div class="hygiene-tags"><span class="hygiene-tag ok">${escapeHtml(t('aiHygHardenedOk'))}</span></div>`;
+
+  const jsonDirty = (cj.foundIdentityKeys || []).length > 0 || (cj.backupFilesCount || 0) > 0;
+  const cliDirty = (cd.telemetrySpool && cd.telemetrySpool.files > 0) || (cd.projectsTranscripts && cd.projectsTranscripts.files > 0) || (cd.credentialsJson && cd.credentialsJson.exists) || (cd.tempArtifacts && cd.tempArtifacts.files > 0);
+  const desktopDirty = (dt.roaming && dt.roaming.files > 0) || dt.msixHasElectronData || (dt.local && dt.local.files > 0);
+  const osDirty = (osSt.credManagerTargets || []).length > 0 || (osSt.nativeMessagingKeys || []).length > 0 || osSt.runAutostart;
+
+  const procsText = (osSt.runningProcesses || []).length > 0
+    ? osSt.runningProcesses.join(', ')
+    : t('aiHygNone');
+
+  const summaryHtml = `
+    <div class="hygiene-summary-bar">
+      <div class="diag-item">
+        <span class="diag-title">${escapeHtml(t('aiHygStatIssues'))}</span>
+        <strong style="color:${data.issuesCount > 0 ? '#facc15' : '#34d399'}">${data.issuesCount} / 6</strong>
+      </div>
+      <div class="diag-item">
+        <span class="diag-title">${escapeHtml(t('aiHygStatSize'))}</span>
+        <strong>${escapeHtml(formatBytes(data.totalTraceBytes))}</strong>
+      </div>
+      <div class="diag-item">
+        <span class="diag-title">${escapeHtml(t('aiHygStatProcs'))}</span>
+        <strong style="color:${(osSt.runningProcesses || []).length > 0 ? '#facc15' : '#34d399'}">${escapeHtml(procsText)}</strong>
+      </div>
+      <div class="diag-item">
+        <span class="diag-title">${escapeHtml(t('aiHygStatHardening'))}</span>
+        <strong style="color:${sa.fullyHardened ? '#34d399' : '#facc15'}">${escapeHtml(sa.fullyHardened ? t('aiHygHardenedOk') : t('aiHygHardenedPartial', { n: sa.combinedEnvCount || 0, total: sa.totalRecommendedEnv || 11 }))}</strong>
+      </div>
+    </div>
+  `;
+
+  const cardsHtml = `
+    <div class="hygiene-grid">
+      <div class="hygiene-card ${jsonDirty ? 'has-traces' : 'clean-card'}">
+        <div class="hygiene-card-head">
+          <span>${escapeHtml(t('aiHygCardJson'))}</span>
+          <span class="pill-sm ${jsonDirty ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(jsonDirty ? t('aiHygFound') : t('aiHygClean'))}</span>
+        </div>
+        ${kv(t('aiHygKvFileExists'), cj.exists ? formatBytes(cj.bytes) : `<span class="ok-text">${escapeHtml(t('aiHygNo'))}</span>`)}
+        ${kv(t('aiHygKvOAuth'), cj.hasOAuthAccount ? `<span class="warn-text">${escapeHtml(t('aiHygYes'))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygNo'))}</span>`)}
+        ${kv(t('aiHygKvProjects'), String(cj.projectCount || 0))}
+        ${kv(t('aiHygKvBackups'), String(cj.backupFilesCount || 0))}
+        <div class="small muted mt-6">${escapeHtml(t('aiHygKvIdKeys'))}:</div>
+        ${idTags}
+      </div>
+
+      <div class="hygiene-card ${sa.fullyHardened ? 'clean-card' : 'has-traces'}">
+        <div class="hygiene-card-head">
+          <span>${escapeHtml(t('aiHygCardSettings'))}</span>
+          <span class="pill-sm ${sa.fullyHardened ? 'pill-vpn' : 'pill-warn'}">${escapeHtml(sa.fullyHardened ? t('aiHygHardenedOk') : `${sa.combinedEnvCount || 0}/${sa.totalRecommendedEnv || 11}`)}</span>
+        </div>
+        ${kv(t('aiHygKvWebFetch'), sa.skipWebFetchPreflight ? `<span class="ok-text">true</span>` : `<span class="warn-text">false / unset</span>`)}
+        ${kv(t('aiHygKvAttrib'), sa.attributionClean ? `<span class="ok-text">${escapeHtml(t('aiHygYes'))}</span>` : `<span class="warn-text">${escapeHtml(t('aiHygNo'))}</span>`)}
+        ${kv(t('aiHygKvCleanupDays'), sa.cleanupPeriodDays != null ? `${sa.cleanupPeriodDays}d` : 'default (30d)')}
+        ${kv(t('aiHygKvEnvFlags'), `${sa.combinedEnvCount || 0} / ${sa.totalRecommendedEnv || 11}`)}
+        ${missingEnvTags}
+      </div>
+
+      <div class="hygiene-card ${cliDirty ? 'has-traces' : 'clean-card'}">
+        <div class="hygiene-card-head">
+          <span>${escapeHtml(t('aiHygCardCli'))}</span>
+          <span class="pill-sm ${cliDirty ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(cliDirty ? t('aiHygFound') : t('aiHygClean'))}</span>
+        </div>
+        ${kv(t('aiHygKvSpool'), fmtStat(cd.telemetrySpool))}
+        ${kv(t('aiHygKvStatsig'), `${(cd.statsigCache?.files || 0) + (cd.debugLogs?.files || 0)} (${formatBytes((cd.statsigCache?.bytes || 0) + (cd.debugLogs?.bytes || 0))})`)}
+        ${kv(t('aiHygKvTranscripts'), `${(cd.projectsTranscripts?.files || 0) + (cd.historyJsonl?.files || 0)} (${formatBytes((cd.projectsTranscripts?.bytes || 0) + (cd.historyJsonl?.bytes || 0))})`)}
+        ${kv(t('aiHygKvSnapshots'), `${(cd.fileHistory?.files || 0) + (cd.shellSnapshots?.files || 0) + (cd.pasteCache?.files || 0)} (${formatBytes((cd.fileHistory?.bytes || 0) + (cd.shellSnapshots?.bytes || 0) + (cd.pasteCache?.bytes || 0))})`)}
+        ${kv(t('aiHygKvCredJson'), cd.credentialsJson?.exists ? `<span class="warn-text">${formatBytes(cd.credentialsJson.bytes)}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
+        ${kv(t('aiHygKvTemp'), `${(cd.tempArtifacts?.files || 0) + (cd.nodeCliCache?.files || 0)} (${formatBytes((cd.tempArtifacts?.bytes || 0) + (cd.nodeCliCache?.bytes || 0))})`)}
+      </div>
+
+      <div class="hygiene-card ${desktopDirty ? 'has-traces' : 'clean-card'}">
+        <div class="hygiene-card-head">
+          <span>${escapeHtml(t('aiHygCardDesktop'))}</span>
+          <span class="pill-sm ${desktopDirty ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(desktopDirty ? t('aiHygFound') : t('aiHygClean'))}</span>
+        </div>
+        ${kv(t('aiHygKvMsix'), dt.msixPackageName ? escapeHtml(dt.msixPackageName) : `<span class="ok-text">${escapeHtml(t('aiHygNone'))}</span>`)}
+        ${kv(t('aiHygKvMsixData'), dt.msixHasElectronData ? `${(dt.msixRoaming?.files || 0) + (dt.msixLocal?.files || 0) + (dt.msixNodeCli?.files || 0)} (${formatBytes((dt.msixRoaming?.bytes || 0) + (dt.msixLocal?.bytes || 0) + (dt.msixNodeCli?.bytes || 0))})` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
+        ${kv(t('aiHygKvRoaming'), fmtStat(dt.roaming))}
+        ${kv(t('aiHygKvLocal'), fmtStat(dt.local))}
+        ${kv(t('aiHygKvCookies'), dt.hasElectronCookies ? `<span class="warn-text">${escapeHtml(t('aiHygFound'))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
+        ${kv(t('aiHygKvCowork'), `${escapeHtml(osSt.coworkService || 'not_installed')} / ${dt.programData?.files || 0} files`)}
+      </div>
+
+      <div class="hygiene-card ${osDirty ? 'has-traces' : 'clean-card'}">
+        <div class="hygiene-card-head">
+          <span>${escapeHtml(t('aiHygCardOs'))}</span>
+          <span class="pill-sm ${osDirty ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(osDirty ? t('aiHygFound') : t('aiHygClean'))}</span>
+        </div>
+        ${kv(t('aiHygKvCredMan'), (osSt.credManagerTargets || []).length > 0 ? `<span class="warn-text">${escapeHtml(osSt.credManagerTargets.join(', '))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
+        ${kv(t('aiHygKvNativeMsg'), (osSt.nativeMessagingKeys || []).length > 0 ? `<span class="warn-text">${osSt.nativeMessagingKeys.length} keys</span>` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
+        ${kv(t('aiHygKvAutostart'), osSt.runAutostart ? `<span class="warn-text">${escapeHtml(t('aiHygYes'))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygNo'))}</span>`)}
+      </div>
+    </div>
+    <div class="hygiene-note">ℹ️ ${escapeHtml(t('aiHygNoteHtml'))}</div>
+  `;
+
+  root.innerHTML = summaryHtml + cardsHtml;
 }
 
 init();
