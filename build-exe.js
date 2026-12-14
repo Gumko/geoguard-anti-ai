@@ -13,7 +13,7 @@ if (!fs.existsSync(DIST)) {
 }
 
 // 1. Bundle zero-dependency CommonJS modules into a single file for Node.js SEA
-const moduleFiles = ['./rules', './engine', './scanners'];
+const moduleFiles = ['./rules', './engine', './scanners', './ai-hygiene'];
 const wrappedModules = moduleFiles.map((id) => {
   const filePath = path.join(ROOT, id.replace('./', '') + '.js');
   const code = fs.readFileSync(filePath, 'utf8');

@@ -10,7 +10,7 @@ try {
     if (mergedCas.length > 0) tls.setDefaultCACertificates(mergedCas);
   }
 } catch (_) {}
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const GITHUB_REPO = 'Gumko/geoguard-anti-ai';
 const os = require('os');
 const path = require('path');
@@ -29,12 +29,10 @@ const {
   applyPreset,
   restoreAll,
   clearLocationCache,
-  generateExportScript,
-  runAiProviderAction
+  generateExportScript
 } = require('./engine');
 const {
   SPLIT_SERVICES,
-  AI_HYGIENE_PROVIDERS,
   scanAiAppsAndHistory,
   scanInstalledBrowsers,
   scanNetworkDeep,
@@ -44,9 +42,25 @@ const {
   inspectIpDeep,
   scanExifGpsFolder,
   scanExifGpsBuffers,
-  scanAiProviderTraces,
   proxyAwareGet
 } = require('./scanners');
+const {
+  AI_HYGIENE_PROVIDERS,
+  scanAiProviderTraces,
+  runAiProviderAction,
+  listAiHygieneBackups,
+  restoreAiHygieneBackup,
+  openBrowserSiteSettings,
+  scanAiSecrets,
+  redactAiSecrets,
+  startL7Proxy,
+  stopL7Proxy,
+  getL7ProxyStatus,
+  applyL7ProxyEnv,
+  listClaudeProfiles,
+  createClaudeProfile,
+  deleteClaudeProfile
+} = require('./ai-hygiene');
 
 const PORT = Number(process.env.PORT) || 3847;
 const HOST = '127.0.0.1';
@@ -278,6 +292,86 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { actionResult, scan });
     }
 
+    if (pathname === '/api/ai-hygiene/backups' && req.method === 'GET') {
+      const provider = url.searchParams.get('provider') || '';
+      return sendJson(res, 200, { backups: listAiHygieneBackups(provider) });
+    }
+
+    if (pathname === '/api/ai-hygiene/restore-backup' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      if (!body.backupId) return sendJson(res, 400, { error: 'Требуется backupId' });
+      const restoreResult = await restoreAiHygieneBackup(body.backupId);
+      const provider = body.provider || 'claude';
+      let scan = null;
+      try { scan = await scanAiProviderTraces(provider); } catch (_) {}
+      return sendJson(res, 200, { restoreResult, scan });
+    }
+
+    if (pathname === '/api/ai-hygiene/open-browser-settings' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      if (!body.browserKey) return sendJson(res, 400, { error: 'Требуется browserKey' });
+      const data = openBrowserSiteSettings(body.browserKey, body.domain || 'claude.ai');
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/ai-hygiene/secrets' && req.method === 'GET') {
+      const provider = url.searchParams.get('provider') || 'claude';
+      const data = scanAiSecrets(provider);
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/ai-hygiene/secrets/redact' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const provider = body.provider || 'claude';
+      const redactResult = await redactAiSecrets(provider);
+      const rescan = scanAiSecrets(provider);
+      return sendJson(res, 200, { redactResult, rescan, backups: listAiHygieneBackups(provider) });
+    }
+
+    if (pathname === '/api/ai-hygiene/proxy' && req.method === 'GET') {
+      return sendJson(res, 200, getL7ProxyStatus());
+    }
+
+    if (pathname === '/api/ai-hygiene/proxy' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const cmd = String(body.command || 'status');
+      if (cmd === 'start') {
+        const status = await startL7Proxy(body);
+        return sendJson(res, 200, status);
+      }
+      if (cmd === 'stop') {
+        const status = await stopL7Proxy();
+        return sendJson(res, 200, status);
+      }
+      if (cmd === 'apply_env') {
+        const result = await applyL7ProxyEnv(true);
+        return sendJson(res, 200, result);
+      }
+      if (cmd === 'remove_env') {
+        const result = await applyL7ProxyEnv(false);
+        return sendJson(res, 200, result);
+      }
+      return sendJson(res, 400, { error: 'Unknown proxy command' });
+    }
+
+    if (pathname === '/api/ai-hygiene/profiles' && req.method === 'GET') {
+      return sendJson(res, 200, { profiles: listClaudeProfiles() });
+    }
+
+    if (pathname === '/api/ai-hygiene/profiles' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const cmd = String(body.command || 'create');
+      if (cmd === 'create') {
+        const result = createClaudeProfile(body.name || '', { useL7Proxy: Boolean(body.useL7Proxy) });
+        return sendJson(res, 200, result);
+      }
+      if (cmd === 'delete') {
+        const result = deleteClaudeProfile(body.slug || '');
+        return sendJson(res, 200, result);
+      }
+      return sendJson(res, 400, { error: 'Unknown profile command' });
+    }
+
     if (pathname === '/api/scan-exif-files' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const data = scanExifGpsBuffers(body.files || []);
@@ -484,6 +578,7 @@ function scheduleShutdownIfClosed() {
   shutdownTimer = setTimeout(() => {
     if (Date.now() - lastPingAt >= 3500) {
       isShuttingDown = true;
+      stopL7Proxy().catch(() => {});
       server.close(() => process.exit(0));
       setTimeout(() => process.exit(0), 500);
     }
@@ -496,6 +591,7 @@ if (isSea && !process.argv.includes('--no-browser')) {
   setInterval(() => {
     if (hasSeenClient && Date.now() - lastPingAt > 1800000) {
       isShuttingDown = true;
+      stopL7Proxy().catch(() => {});
       server.close(() => process.exit(0));
       setTimeout(() => process.exit(0), 500);
     }

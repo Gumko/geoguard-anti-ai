@@ -2208,3 +2208,102 @@ body {
   line-height: 1.5;
   color: #cbd5e1;
 }
+
+
+.hygiene-inline-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.l7-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px 14px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: rgba(11, 15, 23, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.l7-port-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.l7-port-input {
+  width: 100px !important;
+  min-width: 90px !important;
+  padding: 6px 10px !important;
+  font-family: Consolas, monospace;
+}
+
+.l7-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.l7-check input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.profile-create-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.profile-create-row .search-input {
+  flex: 1 1 220px;
+  max-width: 340px;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.profile-card {
+  background: rgba(11, 15, 23, 0.65);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.hygiene-backups-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(11, 15, 23, 0.6);
+  border: 1px solid var(--border);
+}
+
+.browser-trace-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.08);
+  border: 1px solid rgba(250, 204, 21, 0.25);
+  font-size: 12px;
+  flex-wrap: wrap;
+}

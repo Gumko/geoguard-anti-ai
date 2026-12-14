@@ -378,10 +378,11 @@
 
     <!-- ==================== TAB 6: AI PROVIDER HYGIENE ==================== -->
     <section id="panel-ai_hygiene" class="tab-panel hidden">
+      <!-- 1. Multi-Provider Audit, Cleanup & Backup Restore -->
       <div class="card mb-16">
         <div class="section-head">
-          <h3 data-i18n="aiHygTitle">🤖 AI Provider Hygiene & Trace Cleanup</h3>
-          <span class="muted small" data-i18n="aiHygSub">Audit and wipe telemetry spools, device IDs, Electron cookies, MSIX containers, and old session traces</span>
+          <h3 data-i18n="aiHygTitle">🤖 AI Provider Hygiene &amp; Trace Cleanup</h3>
+          <span class="muted small" data-i18n="aiHygSub">Audit and wipe telemetry spools, device IDs, Electron cookies, MSIX containers, WSL2, and old session traces</span>
         </div>
 
         <div class="provider-bar" id="aiHygieneProviderBar">
@@ -389,32 +390,99 @@
             <span>Claude Code &amp; Desktop</span>
             <span class="provider-vendor">Anthropic</span>
           </button>
-          <button type="button" class="provider-pill disabled" disabled title="Coming in a future release">
+          <button type="button" class="provider-pill" data-ai-provider="openai">
             <span>ChatGPT &amp; Codex CLI</span>
-            <span class="provider-soon" data-i18n="aiHygSoon">Soon</span>
+            <span class="provider-vendor">OpenAI</span>
           </button>
-          <button type="button" class="provider-pill disabled" disabled title="Coming in a future release">
+          <button type="button" class="provider-pill" data-ai-provider="cursor">
             <span>Cursor IDE</span>
-            <span class="provider-soon" data-i18n="aiHygSoon">Soon</span>
+            <span class="provider-vendor">Anysphere</span>
           </button>
-          <button type="button" class="provider-pill disabled" disabled title="Coming in a future release">
+          <button type="button" class="provider-pill" data-ai-provider="gemini">
             <span>Gemini CLI</span>
-            <span class="provider-soon" data-i18n="aiHygSoon">Soon</span>
+            <span class="provider-vendor">Google</span>
           </button>
         </div>
 
-        <div class="hygiene-actions">
-          <button type="button" id="btnScanAiHygiene" class="btn btn-primary" data-i18n="btnScanAiHygiene">🔍 Scan Claude Traces</button>
-          <button type="button" id="btnClaudeHardenSettings" class="btn btn-secondary" data-ai-action="harden_settings" data-i18n="btnClaudeHardenSettings">🛡️ Harden settings.json</button>
-          <button type="button" id="btnClaudeCleanTelemetry" class="btn btn-secondary" data-ai-action="clean_telemetry_ids" data-i18n="btnClaudeCleanTelemetry">🧹 Reset Telemetry &amp; Device IDs</button>
-          <button type="button" id="btnClaudeCleanSessions" class="btn btn-secondary" data-ai-action="clean_sessions_history" data-i18n="btnClaudeCleanSessions">📝 Wipe Session History</button>
-          <button type="button" id="btnClaudeFullReset" class="btn btn-danger-outline" data-ai-action="full_account_reset" data-i18n="btnClaudeFullReset">☢️ Full Account &amp; Trace Reset</button>
+        <div class="hygiene-actions" id="aiHygieneActionsBar">
+          <button type="button" id="btnScanAiHygiene" class="btn btn-primary" data-i18n="btnScanAiHygiene">🔍 Scan Traces</button>
+          <button type="button" class="btn btn-secondary" data-ai-action="harden_settings" data-i18n="btnClaudeHardenSettings">🛡️ Harden Settings</button>
+          <button type="button" class="btn btn-secondary claude-only-action" data-ai-action="harden_strict" data-i18n="btnClaudeHardenStrict">🔒 Strict Privacy Mode</button>
+          <button type="button" class="btn btn-secondary" data-ai-action="clean_telemetry_ids" data-i18n="btnClaudeCleanTelemetry">🧹 Reset Telemetry &amp; Device IDs</button>
+          <button type="button" class="btn btn-secondary" data-ai-action="clean_sessions_history" data-i18n="btnClaudeCleanSessions">📝 Wipe Session History</button>
+          <button type="button" class="btn btn-secondary claude-only-action" data-ai-action="clean_cowork_vm" data-i18n="btnClaudeCleanCowork">💾 Wipe Cowork VM</button>
+          <button type="button" class="btn btn-secondary claude-only-action" data-ai-action="clean_wsl_traces" data-i18n="btnClaudeCleanWsl">🐧 Clean WSL2 Traces</button>
+          <button type="button" class="btn btn-danger-outline" data-ai-action="full_account_reset" data-i18n="btnClaudeFullReset">☢️ Full Account &amp; Trace Reset</button>
         </div>
 
+        <div id="aiHygieneOrderWarn" class="hidden mb-10"></div>
         <div id="aiHygieneActionResult" class="hidden mb-10"></div>
         <div id="aiHygieneRoot">
-          <div class="empty-state" data-i18n="aiHygIdle">Click "Scan Claude Traces" to inspect .claude.json identifiers, offline telemetry spools, MSIX/Electron cookies, and Windows Credential Manager entries.</div>
+          <div class="empty-state" data-i18n="aiHygIdle">Click "Scan Traces" to inspect persistent device identifiers, offline telemetry spools, MSIX/Electron cookies, browser ant-did data, WSL2, and Windows Credential Manager entries.</div>
         </div>
+      </div>
+
+      <!-- 2. Plaintext AI Transcript Secret Scanner & Redactor -->
+      <div class="card mb-16" id="aiSecretsCard">
+        <div class="section-head">
+          <div>
+            <h3 data-i18n="aiSecScanTitle">🔑 AI Transcript Secret Scanner &amp; Redactor</h3>
+            <span class="muted small" data-i18n="aiSecScanSub">Finds leaked API keys, GitHub/AWS/Slack/Telegram tokens, private keys, and DB passwords inside local AI chat logs and masks them with automatic backup</span>
+          </div>
+          <div class="hygiene-inline-btns">
+            <button type="button" id="btnScanAiSecrets" class="btn btn-primary" data-i18n="btnScanAiSecrets">🔍 Scan Logs for Secrets</button>
+            <button type="button" id="btnRedactAiSecrets" class="btn btn-danger-outline" disabled data-i18n="btnRedactAiSecrets">🔒 Redact Found Secrets</button>
+          </div>
+        </div>
+        <div id="aiSecretsRoot">
+          <div class="empty-state" data-i18n="aiSecScanIdle">Raw secret values are never displayed — only file paths, secret types, and masked previews.</div>
+        </div>
+      </div>
+
+      <!-- 3. Zero-Dependency Local L7 Telemetry Filter Proxy (api.anthropic.com) -->
+      <div class="card mb-16" id="aiL7ProxyCard">
+        <div class="section-head">
+          <div>
+            <h3 data-i18n="aiL7Title">🛡️ Local L7 Telemetry Filter Proxy (api.anthropic.com)</h3>
+            <span class="muted small" data-i18n="aiL7Sub">Returns instant 200 OK to 1P /api/event_logging/* without retry loops or offline spooling while transparently streaming /v1/messages via your system/VPN proxy</span>
+          </div>
+          <span id="aiL7StatusBadge" class="pill-sm pill-warn" data-i18n="aiL7Stopped">⚪ Stopped</span>
+        </div>
+
+        <div class="l7-controls-grid">
+          <div class="l7-port-row">
+            <label for="l7ProxyPort" class="small muted" data-i18n="aiL7PortLabel">Local port (127.0.0.1):</label>
+            <input type="number" id="l7ProxyPort" class="search-input l7-port-input" value="3848" min="1025" max="65535" />
+          </div>
+          <label class="l7-check"><input type="checkbox" id="l7OptEventLog" checked /> <span data-i18n="aiL7OptEventLog">Block 1P /api/event_logging/*</span></label>
+          <label class="l7-check"><input type="checkbox" id="l7OptWebFetch" checked /> <span data-i18n="aiL7OptWebFetch">Block WebFetch /api/web/domain_info</span></label>
+          <label class="l7-check"><input type="checkbox" id="l7OptHeaders" checked /> <span data-i18n="aiL7OptHeaders">Strip billing / wiggly-dove / ant-did headers</span></label>
+          <label class="l7-check"><input type="checkbox" id="l7OptEval" /> <span data-i18n="aiL7OptEval">Block /api/eval/* (strict — hides GrowthBook flags)</span></label>
+          <label class="l7-check"><input type="checkbox" id="l7OptAnonId" /> <span data-i18n="aiL7OptAnonId">Anonymize metadata.user_id device hash per session</span></label>
+        </div>
+
+        <div class="hygiene-actions mt-6">
+          <button type="button" id="btnL7Toggle" class="btn btn-primary" data-i18n="btnL7Start">▶️ Start L7 Proxy</button>
+          <button type="button" id="btnL7Wire" class="btn btn-secondary" data-i18n="btnL7Wire">🔗 Wire ANTHROPIC_BASE_URL in Claude</button>
+          <button type="button" id="btnL7Refresh" class="btn btn-secondary" data-i18n="btnL7Refresh">🔄 Refresh Stats</button>
+        </div>
+        <div id="aiL7StatsRoot" class="mt-6"></div>
+      </div>
+
+      <!-- 4. Isolated Claude Profile Manager -->
+      <div class="card mb-16" id="aiProfilesCard">
+        <div class="section-head">
+          <div>
+            <h3 data-i18n="aiProfTitle">👤 Isolated Claude Profile Manager</h3>
+            <span class="muted small" data-i18n="aiProfSub">Create separate hardened profiles (CLAUDE_CONFIG_DIR + --user-data-dir) with ready-to-run .bat/.ps1 launchers so work and personal accounts never share device IDs</span>
+          </div>
+        </div>
+        <div class="profile-create-row">
+          <input type="text" id="aiProfileNameInput" class="search-input" maxlength="32" data-i18n-placeholder="aiProfPlaceholder" placeholder="Profile name (e.g. work, personal, test)" />
+          <label class="l7-check"><input type="checkbox" id="aiProfileUseProxy" /> <span data-i18n="aiProfUseProxy">Route through L7 Proxy</span></label>
+          <button type="button" id="btnCreateAiProfile" class="btn btn-primary" data-i18n="btnCreateAiProfile">➕ Create Isolated Profile</button>
+        </div>
+        <div id="aiProfilesRoot" class="mt-6"></div>
       </div>
     </section>
   </div>
@@ -445,7 +513,7 @@
   <div id="aboutModal" class="modal-backdrop hidden">
     <div class="modal-box">
       <div class="modal-head">
-        <h2><span data-i18n="aboutTitle">ℹ️ About GeoGuard Anti-AI</span> <span id="aboutVersionTag" class="ver-tag">v1.1.0</span></h2>
+        <h2><span data-i18n="aboutTitle">ℹ️ About GeoGuard Anti-AI</span> <span id="aboutVersionTag" class="ver-tag">v1.2.0</span></h2>
         <button id="btnCloseAbout" class="btn-xs" data-i18n="btnClose">✕ Close</button>
       </div>
       <p class="small mb-10" style="color:var(--accent);font-weight:600;" data-i18n="subtitle">Windows geolocation leak, browser, network & AI telemetry audit</p>
