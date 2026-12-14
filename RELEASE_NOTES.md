@@ -1,44 +1,26 @@
-### EN — What's New in v1.2.1
+### EN — What's New in v1.2.2
 
-- **Critical Reliability, Security & L7 Proxy Fixes (Post-Audit Hardening):**
-  - **L7 Telemetry Filter Proxy Overhaul:** Fixed upstream system/PAC/SOCKS5/HTTP proxy chaining (`res.chain` + lowercase directive matching + `agent: false` + strict no-direct-IP-leak guard on proxy failure); added JSON `metadata.user_id` (`{"device_id":...}`) anonymization and `system[]` `x-anthropic-billing-header` stripping; intercepted `HEAD /api/hello`, `/api/claude_code/.../metrics_enabled`, and `/v1/organizations/usage_report/claude_code`; drained blocked POST bodies for keep-alive safety; fixed mid-stream SSE cancel upstream abort, `EADDRINUSE` on restart (`closeAllConnections()`), port sync (`wiredPortMismatch`), and prevented the portable `.exe` 30-minute idle watchdog from shutting down an active L7 Proxy.
-  - **Windows Credential Manager & WSL2 Reliability:** Fixed `cmdkey /delete` for targets containing spaces (e.g., `Claude Code-credentials`) and OEM codepage decoding on RU/ZH Windows; fixed PowerShell `ConvertTo-Json` unwrapping when exactly 1 WSL2 distro is running + UTF-16LE BOM stripping; added section-safe TOML parsing for Codex `config.toml`; added BOM & JSONC-safe parsing for Cursor/VS Code `settings.json` (never wipes comments or invalid JSON).
-  - **Isolated Profile Launcher Fixes:** Fixed `Access is denied.` in `launch-desktop.bat` (unescaped `->`), eliminated batch/PowerShell command injection in profile names, added `chcp 65001` / `%USERPROFILE%` / UTF-8 BOM for non-ASCII Windows usernames, added `call claude %*`, and prevented accidental profile overwrites.
-  - **Security & UI Polish:** Fixed stored XSS in the AI Hygiene backups list, `$&` interpolation in `i18n.js`, Cursor `full_account_reset` now clears `state.vscdb`, OpenAI & Claude clean MSIX `sentry`/`Crashpad`/`logs` and `local-agent-mode-sessions`, `chrome-native-host` kill is now scoped strictly to Claude/Anthropic paths, and all confirm dialogs/cookie reminders/cards adapt cleanly to the selected provider (Claude, OpenAI, Cursor, Gemini).
-- **New Preventive Security & Deep Claude Audit Features:**
-  - **1-Click `PreToolUse` Privacy Guard Hook:** Installs `~/.claude/hooks/geoguard-privacy-guard.js` into `~/.claude/settings.json` to block reading `.env`/SSH/AWS/`.credentials.json`, prevent `#107757` account email leaks in outbound `curl`/`Invoke-WebRequest` headers, and block `Co-Authored-By: Claude` git attribution before data leaves your PC.
-  - **Card 7 — Managed Policies, OTel, Supply-Chain IoCs & Config Pitfalls:** Audits Enterprise Managed Policies (`Program Files\ClaudeCode`, `HKLM/HKCU\SOFTWARE\Policies\ClaudeCode`), active OTel/prompt-logging env vars, Oct 2026 fake Claude extension malware IoCs (`svc-telemetry` SSH key, `smt.cmd`/`sysmon.cmd`, fake versions `2.1.312`/`2.1.313`), `#84631` truthiness traps, `ALL_PROXY`/`NO_PROXY` bugs, Windows 11 `MissionControlAggregator` status, plus direct links to `claude.ai` Data Privacy Controls & Session Classifier settings.
-  - **1-Click MSIX `Reset-AppxPackage` (Helium Registry Reset):** Completely resets the virtualized MSIX registry hive (`SystemAppData\Helium\User.dat`) for Store/MSIX Claude Desktop.
-  - **Expanded Secret Scanner, Browser Domains & Rules:** Secret redactor now also scans `~/.claude.json`, `settings.local.json`, `debug/`, `MEMORY.md`, `mcp-logs`, and `claude_desktop_config.json` (symlink-safe, binary-safe, JSON-safe PEM regex); browser detector now checks `claude.com`, `platform.claude.com`, `console.anthropic.com` + `sessionKey` & `ajs_anonymous_id`; added `DISABLE_AUTO_MIGRATE_TO_NATIVE=1`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1`, and LaunchDarkly/Statsig/Intercom CDN domains (`api.statsig.com`, `launchdarkly.com`, `events.launchdarkly.com`, `intercomcdn.com`).
+- **L7 Proxy Cloud Settings Sync Blocker:** Added an opt-in checkbox to intercept `/api/claude_code/settings` and `/api/claude_code/user_settings` (`cloud_settings_sync`) directly in the local L7 Telemetry Filter Proxy.
+- **Full WSL2 Wipe During Claude Full Account Reset:** `Full Account & Trace Reset` now automatically backs up and cleans Claude auth, transcripts, and caches inside currently running WSL2 distros alongside Windows traces.
+- **Per-Repository Secret Scanning (`.claude/settings.local.json` & `.mcp.json`):** The AI Transcript Secret Scanner now automatically inspects `<repo>/.claude/settings.local.json` and `<repo>/.mcp.json` across projects registered in `~/.claude.json` (zero full-disk crawling).
+- **Extended Security Audit & Localization Sync:** Card 7 now also detects `apiKeyHelper`, `CLAUDE_CODE_EXTRA_METADATA`, and displays the Windows `COMPUTERNAME` sent during OAuth device registration; EN & ZH rule descriptions in `i18n.js` are fully synced with the latest `v1.2.1+` telemetry flags and LaunchDarkly/Statsig/Intercom domains.
 
 <details>
-<summary><b>Русский (RU) — Что нового в v1.2.1</b></summary>
+<summary><b>Русский (RU) — Что нового в v1.2.2</b></summary>
 
-- **Критические исправления надёжности, безопасности и L7-прокси (по итогам глубокого аудита):**
-  - **Полная доработка L7 Telemetry Filter Proxy:** исправлено туннелирование через системный PAC/SOCKS5/HTTP-прокси (`res.chain` + регистр типов + `agent: false` + запрет скрытого прямого фоллбэка, чтобы не сливать реальный IP при падении прокси); добавлена анонимизация нового JSON-формата `metadata.user_id` (`{"device_id":...}`) и вырезание `x-anthropic-billing-header` внутри JSON-массива `system[]`; добавлен перехват `HEAD /api/hello`, `/api/claude_code/.../metrics_enabled` и `/v1/organizations/usage_report/claude_code`; корректное дренирование тела POST-запросов, отмена апстрим-стрима при обрыве SSE, чистый перезапуск без `EADDRINUSE` (`closeAllConnections()`), синхронизация порта и защита активного L7-прокси от 30-минутного сторожа автовыключения в `.exe`.
-  - **Надёжность Windows Credential Manager, WSL2, TOML и JSONC:** исправлено удаление целей `cmdkey /delete` с пробелами (например, `Claude Code-credentials`) и чтение OEM-кодировки (CP866/CP936) на RU/ZH Windows; исправлен баг PowerShell `ConvertTo-Json` при 1 запущенном дистрибутиве WSL2 + UTF-16LE BOM; добавлены секционный парсер TOML для Codex и BOM/JSONC-парсер для Cursor/VS Code (никогда не затирает конфиг с комментариями).
-  - **Исправления лаунчеров изолированных профилей:** устранён сбой `Access is denied.` в `launch-desktop.bat` (из-за неэкранированного `->`), закрыты shell-инъекции в имени профиля, добавлены `chcp 65001` / `%USERPROFILE%` / UTF-8 BOM для кириллических и китайских имён пользователей, `call claude %*` и защита от перезаписи существующего профиля.
-  - **Безопасность и UI:** исправлена XSS-уязвимость в списке бэкапов и подстановка `$&` в `i18n.js`; полный сброс Cursor теперь очищает `state.vscdb`; очистка Claude и OpenAI охватывает MSIX `sentry`/`Crashpad`/`logs` и `local-agent-mode-sessions`; завершение `chrome-native-host` теперь фильтруется строго по пути `Claude|Anthropic`; все диалоги подтверждения и карточки адаптированы под выбранного провайдера.
-- **Новые превентивные и аудиторские возможности для Claude:**
-  - **1-кликовый хук `PreToolUse` Privacy Guard:** устанавливает `~/.claude/hooks/geoguard-privacy-guard.js` в `~/.claude/settings.json` — до отправки в облако блокирует чтение `.env`/SSH/AWS/`.credentials.json`, утечку email аккаунта в `curl`/`Invoke-WebRequest` (`#107757`) и инъекцию `Co-Authored-By: Claude` в Git.
-  - **Карточка 7 — Managed Policies, OTel, IoC и ловушки конфига:** аудит корпоративных Managed Policies (`Program Files\ClaudeCode`, реестр `Policies\ClaudeCode`), опасного OTel-логирования промптов, индикаторов компрометации поддельных расширений (`svc-telemetry`, `smt.cmd`/`sysmon.cmd`, версии `2.1.312`/`2.1.313`), ловушек `#84631` / `NO_PROXY` / `ALL_PROXY`, статуса Win11 `MissionControlAggregator`, а также прямые ссылки на серверный opt-out `claude.ai`.
-  - **1-кликовый сброс MSIX `Reset-AppxPackage` (Helium):** полностью сбрасывает виртуализированный реестр `SystemAppData\Helium\User.dat` Store/MSIX-версии Claude Desktop.
-  - **Расширенный сканер секретов, доменов и флагов:** сканер секретов теперь проверяет и `~/.claude.json`, `settings.local.json`, `debug/`, `MEMORY.md`, `mcp-logs` и `claude_desktop_config.json` (с защитой от симлинков, бинарников и порчи JSON); браузерный детектор проверяет `claude.com`, `platform.claude.com`, `console.anthropic.com` + `sessionKey` и `ajs_anonymous_id`; добавлены `DISABLE_AUTO_MIGRATE_TO_NATIVE=1`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` и домены `api.statsig.com`, `launchdarkly.com`, `events.launchdarkly.com`, `intercomcdn.com`.
+- **Опция блокировки облачной синхронизации настроек в L7-прокси:** добавлен отдельный чекбокс для перехвата `/api/claude_code/settings` и `/api/claude_code/user_settings` (`cloud_settings_sync`).
+- **Автоматическая полная очистка запущенных WSL2 при «Полном сбросе» Claude:** `Full Account & Trace Reset` теперь с авто-бэкапом чистит `.claude.json`, `.credentials.json`, транскрипты и кэши и внутри запущенных дистрибутивов WSL2.
+- **Авто-проверка проектных `.claude/settings.local.json` и `.mcp.json` в сканере секретов:** сканер автоматически берёт пути открытых проектов из `~/.claude.json` и проверяет их локальные настройки/MCP-конфиги без обхода всего диска.
+- **Расширенный аудит карточки 7 и синхронизация переводов:** добавлены проверки `apiKeyHelper`, `CLAUDE_CODE_EXTRA_METADATA` и отображение `COMPUTERNAME` (передаётся при OAuth-регистрации устройства); синхронизированы EN/ZH описания правил телеметрии и доменов LaunchDarkly/Statsig/Intercom.
 
 </details>
 
 <details>
-<summary><b>简体中文 (ZH) — v1.2.1 更新内容</b></summary>
+<summary><b>简体中文 (ZH) — v1.2.2 更新内容</b></summary>
 
-- **全面审计后的关键稳定性、安全性与 L7 代理修复：**
-  - **L7 遥测过滤代理深度修复：** 修复系统/PAC/SOCKS5/HTTP 上游代理链调用（读取 `res.chain`、小写类型匹配、`agent: false`，并严格禁止在代理失败时静默直连泄漏真实 IP）；支持新 JSON 格式 `metadata.user_id` (`{"device_id":...}`) 匿名化与 `system[]` 内 `x-anthropic-billing-header` 剥离；新增拦截 `HEAD /api/hello`、`/api/claude_code/.../metrics_enabled` 与组织用量上报；修复 SSE 中途取消泄漏、重启 `EADDRINUSE` (`closeAllConnections()`)、端口不同步警告及便携版 `.exe` 30 分钟空闲看门狗误杀活跃代理的问题。
-  - **凭据管理器、WSL2、TOML 与 JSONC 兼容性修复：** 修复含空格目标（如 `Claude Code-credentials`）的 `cmdkey /delete` 与中文/俄文系统 OEM 编码解析；修复仅运行 1 个 WSL2 发行版时的 `ConvertTo-Json` 拆包问题；Codex `config.toml` 改为按节解析，Cursor/VS Code `settings.json` 支持 BOM 与 JSONC 注释安全解析。
-  - **隔离配置启动器修复：** 修复 `launch-desktop.bat` 中未转义 `->` 导致的 `Access is denied.`，杜绝命令注入，支持中文/西里尔用户名 (`chcp 65001`、`%USERPROFILE%`、UTF-8 BOM)。
-  - **安全与界面打磨：** 修复备份列表 XSS 与 `i18n.js` 中 `$&` 替换问题；Cursor 彻底重置同步清理 `state.vscdb`；补充 MSIX `sentry`/`Crashpad`/`logs` 与 `local-agent-mode-sessions` 清理；所有弹窗与卡片按所选平台动态适配。
-- **新增主动防护与深度审计模块：**
-  - **一键安装 `PreToolUse` 隐私防护钩子：** 在数据上传云端前阻止读取 `.env`/SSH/AWS/`.credentials.json`、防止 `#107757` 邮箱泄漏至 `curl` 请求头并拦截 `Co-Authored-By: Claude`。
-  - **第 7 项卡片（托管策略、OTel、恶意扩展 IoC 与配置陷阱）：** 检查企业托管策略、危险 OTel 变量、伪造扩展 IoC (`svc-telemetry`/`smt.cmd`)、`#84631` 与代理陷阱、Win11 `MissionControlAggregator` 状态，并提供 `claude.ai` 网页隐私开关直达链接。
-  - **一键 `Reset-AppxPackage` 重置 MSIX 容器（清空 `Helium\User.dat` 虚拟注册表）。**
-  - **扩展密钥扫描覆盖面、浏览器 Cookie 检测 (`sessionKey`/`ajs_anonymous_id`) 以及新增环境变量与 hosts 屏蔽域名。**
+- **L7 代理新增云端配置同步拦截开关：** 可选拦截 `/api/claude_code/settings` 与 `/api/claude_code/user_settings`。
+- **Claude 彻底重置同步清理运行中的 WSL2：** 自动备份并清理运行中 WSL2 发行版内的 `.claude.json`、`.credentials.json` 与会话日志。
+- **密钥扫描器扩展至项目级配置：** 根据 `~/.claude.json` 中的项目路径自动检查各仓库下的 `.claude/settings.local.json` 与 `.mcp.json`（无需全盘扫描）。
+- **增强第 7 项安全审计与多语言同步：** 检测 `apiKeyHelper`、`CLAUDE_CODE_EXTRA_METADATA` 并展示 OAuth 注册设备名 (`COMPUTERNAME`)，同步更新 EN/ZH 规则说明。
 
 </details>

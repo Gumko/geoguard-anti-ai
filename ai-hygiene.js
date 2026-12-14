@@ -901,6 +901,8 @@ async function scanClaudeTraces() {
     strictModeEnabled: false,
     anthropicBaseUrl: '',
     privacyHookInstalled: false,
+    hasApiKeyHelper: false,
+    hasExtraMetadata: false,
     truthinessTraps: [],
     dangerousOtelInSettings: []
   };
@@ -910,6 +912,7 @@ async function scanClaudeTraces() {
     const s = sRes.ok ? sRes.data : null;
     if (s && typeof s === 'object') {
       settingsAudit.skipWebFetchPreflight = s.skipWebFetchPreflight === true;
+      settingsAudit.hasApiKeyHelper = Boolean(s.apiKeyHelper);
       if (typeof s.cleanupPeriodDays === 'number') settingsAudit.cleanupPeriodDays = s.cleanupPeriodDays;
       if (s.attribution && typeof s.attribution === 'object') {
         settingsAudit.attributionClean = s.attribution.commit === '' && s.attribution.pr === '';
@@ -920,6 +923,7 @@ async function scanClaudeTraces() {
           JSON.stringify(s.hooks.PreToolUse).includes('geoguard-privacy-guard.js');
       }
       if (s.env && typeof s.env === 'object') {
+        if (s.env.CLAUDE_CODE_EXTRA_METADATA) settingsAudit.hasExtraMetadata = true;
         for (const [k, rawVal] of Object.entries(s.env)) {
           const v = String(rawVal ?? '');
           if (v.length > 0) settingsAudit.allEnvKeysInSettings.push(k);
@@ -1075,6 +1079,7 @@ async function scanClaudeTraces() {
     'ANTHROPIC_BASE_URL',
     'ANTHROPIC_API_KEY',
     'ANTHROPIC_AUTH_TOKEN',
+    'CLAUDE_CODE_EXTRA_METADATA',
     'ALL_PROXY',
     'HTTPS_PROXY',
     'HTTP_PROXY',
@@ -1263,6 +1268,12 @@ $out | ConvertTo-Json -Depth 4 -Compress
   if (envMap.ANTHROPIC_API_KEY || envMap.ANTHROPIC_AUTH_TOKEN) {
     pitfalls.push(`OS env has ${[envMap.ANTHROPIC_API_KEY ? 'ANTHROPIC_API_KEY' : '', envMap.ANTHROPIC_AUTH_TOKEN ? 'ANTHROPIC_AUTH_TOKEN' : ''].filter(Boolean).join(', ')} set`);
   }
+  if (settingsAudit.hasApiKeyHelper) {
+    pitfalls.push('settings.json defines apiKeyHelper (custom auth command active)');
+  }
+  if (settingsAudit.hasExtraMetadata || envMap.CLAUDE_CODE_EXTRA_METADATA) {
+    pitfalls.push('CLAUDE_CODE_EXTRA_METADATA is set (merged & hashed into /v1/messages metadata.user_id)');
+  }
 
   const allActiveEnvKeys = [...settingsAudit.allEnvKeysInSettings, ...osState.osEnvKeysSet];
   const envBeforeHosts = checkEnvBeforeHostsSafety(allActiveEnvKeys);
@@ -1289,7 +1300,8 @@ $out | ConvertTo-Json -Depth 4 -Compress
     iocAlerts,
     pitfalls: [...new Set(pitfalls)],
     privacyHookInstalled: settingsAudit.privacyHookInstalled,
-    winOptionalDiagEnabled: osState.winOptionalDiagEnabled
+    winOptionalDiagEnabled: osState.winOptionalDiagEnabled,
+    hostname: os.hostname()
   };
 
   let issuesCount = 0;
@@ -1722,6 +1734,65 @@ Start-Sleep -Milliseconds 600
         }
       } catch (_) {}
     }
+
+    // Also wipe Claude traces & auth inside currently running WSL2 distros during Full Account Reset (backup-first)
+    try {
+      const { stdout: wslOut } = await runPs(`
+$installed = @()
+$running = @()
+try {
+  $lxss = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss'
+  if (Test-Path -LiteralPath $lxss) {
+    Get-ChildItem -LiteralPath $lxss -ErrorAction SilentlyContinue | ForEach-Object {
+      $dn = (Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue).DistributionName
+      if ($dn) { $installed += "$dn" }
+    }
+  }
+  if ($installed.Count -gt 0) {
+    $env:WSL_UTF8 = '1'
+    $raw = & wsl.exe -l -q --running 2>$null
+    if ($LASTEXITCODE -eq 0 -and $raw) {
+      foreach ($line in $raw) {
+        $c = ("$line" -replace "[\\0\\uFEFF\\uFFFD]", '').Trim()
+        if ($c -and ($installed -contains $c)) { $running += $c }
+      }
+    }
+  }
+} catch {}
+@{ distros = @($running) } | ConvertTo-Json -Depth 3 -Compress
+`, 8000);
+      const wParsed = parsePsJson(wslOut);
+      const wRunning = wParsed && Array.isArray(wParsed.distros) ? wParsed.distros : [];
+      for (const distro of wRunning) {
+        const homeRoot = `\\\\wsl.localhost\\${distro}\\home`;
+        if (!fs.existsSync(homeRoot)) continue;
+        for (const usr of fs.readdirSync(homeRoot)) {
+          const usrRoot = path.join(homeRoot, usr);
+          const wJson = path.join(usrRoot, '.claude.json');
+          const jRes = readJsonFileSafe(wJson, { defaultValue: null });
+          if (jRes.exists && jRes.ok && jRes.data && typeof jRes.data === 'object') {
+            backup.backupFile(wJson, `wsl-${distro}-${usr}-claude.json`);
+            try {
+              const obj = { ...jRes.data };
+              let n = 0;
+              for (const k of [...CLAUDE_ROTATE_KEYS, 'oauthAccount', 'projects']) {
+                if (Object.prototype.hasOwnProperty.call(obj, k)) { delete obj[k]; n++; }
+              }
+              fs.writeFileSync(wJson, JSON.stringify(obj, null, 2), 'utf8');
+              if (n > 0) updated.push(`WSL:${distro}/${usr}/.claude.json (-${n} keys)`);
+            } catch (err) {
+              skipped.push(`WSL:${distro}/${usr}/.claude.json (${err.message})`);
+            }
+          }
+          const wClaude = path.join(usrRoot, '.claude');
+          rmSafe(path.join(wClaude, '.credentials.json'), removed, skipped, `WSL:${distro}/${usr}/.claude/.credentials.json`);
+          rmSafe(path.join(wClaude, 'history.jsonl'), removed, skipped, `WSL:${distro}/${usr}/.claude/history.jsonl`);
+          for (const sub of ['projects', 'file-history', 'telemetry', 'statsig', 'debug', 'backups', 'cache', 'ide', 'paste-cache', 'shell-snapshots']) {
+            clearDirContentsSafe(path.join(wClaude, sub), removed, skipped, `WSL:${distro}/${usr}/.claude/${sub}`);
+          }
+        }
+      }
+    } catch (_) {}
 
     try {
       const psClean = `
@@ -2503,6 +2574,17 @@ function collectSecretScanFiles(providerId = 'claude') {
         }
       }
     } catch (_) {}
+    // Also include per-repo .claude/settings.local.json & .mcp.json for projects tracked in ~/.claude.json (fast, no full-disk crawl!)
+    try {
+      const cjRes = readJsonFileSafe(path.join(home, '.claude.json'), { defaultValue: null });
+      if (cjRes.exists && cjRes.ok && cjRes.data && cjRes.data.projects && typeof cjRes.data.projects === 'object') {
+        for (const projPath of Object.keys(cjRes.data.projects).slice(0, 40)) {
+          if (!projPath || !fs.existsSync(projPath)) continue;
+          roots.push(path.join(projPath, '.claude', 'settings.local.json'));
+          roots.push(path.join(projPath, '.mcp.json'));
+        }
+      }
+    } catch (_) {}
   }
   if (providerId === 'openai' || providerId === 'all') {
     const oDir = path.join(home, '.codex');
@@ -2682,6 +2764,7 @@ const l7State = {
     blockEventLogging: true,
     blockWebPreflight: true,
     blockEvalFlags: false,
+    blockCloudSettings: false,
     stripTrackingHeaders: true,
     anonymizeDeviceId: false
   },
@@ -2894,6 +2977,10 @@ function handleL7Request(clientReq, clientRes) {
     recordBlockedReq(clientReq.method, pathname, 'growthbook_eval');
     return drainAndRespondJson(clientReq, clientRes, 200, '{"features":{},"filtered_by":"geoguard"}');
   }
+  if (opts.blockCloudSettings && /^\/api\/claude_code\/(?:user_)?settings(\/|$)/i.test(pathname)) {
+    recordBlockedReq(clientReq.method, pathname, 'cloud_settings_sync');
+    return drainAndRespondJson(clientReq, clientRes, 200, '{"settings":{},"filtered_by":"geoguard"}');
+  }
 
   // 2. Clone headers & strip tracking headers
   const fwdHeaders = {};
@@ -3048,6 +3135,7 @@ async function startL7Proxy(opts = {}) {
     blockEventLogging: opts.blockEventLogging !== false,
     blockWebPreflight: opts.blockWebPreflight !== false,
     blockEvalFlags: Boolean(opts.blockEvalFlags),
+    blockCloudSettings: Boolean(opts.blockCloudSettings),
     stripTrackingHeaders: opts.stripTrackingHeaders !== false,
     anonymizeDeviceId: Boolean(opts.anonymizeDeviceId)
   };

@@ -157,6 +157,7 @@ const UI_STRINGS = {
     aiHygKvPitfalls: 'Config / Proxy / Truthiness Pitfalls',
     aiHygKvPrivacyHook: 'PreToolUse Privacy Guard Hook',
     aiHygKvWinDiag: 'Win11 MissionControlAggregator (Optional Diag)',
+    aiHygKvHostname: 'OAuth device name (COMPUTERNAME)',
     aiHygKvCacheIde: 'cache/ & ide/ & settings.local.json',
     aiHygLinkWebPrivacy: '🌐 Check claude.ai Data Privacy Opt-Out ↗',
     aiHygLinkWebClassifier: '🌐 Check Session Classifier Toggle ↗',
@@ -208,6 +209,7 @@ const UI_STRINGS = {
     aiL7OptWebFetch: 'Block WebFetch /api/web/domain_info',
     aiL7OptHeaders: 'Strip billing / wiggly-dove / ant-did headers',
     aiL7OptEval: 'Block /api/eval/* (strict — hides GrowthBook flags)',
+    aiL7OptCloudSettings: 'Block /api/claude_code/(user_)settings (cloud sync)',
     aiL7OptAnonId: 'Anonymize metadata.user_id device hash per session',
     btnL7Start: '▶️ Start L7 Proxy',
     btnL7Stop: '⏹️ Stop L7 Proxy',
@@ -852,6 +854,7 @@ const UI_STRINGS = {
     aiHygKvPitfalls: 'Ловушки конфига / прокси / truthiness',
     aiHygKvPrivacyHook: 'Хук PreToolUse Privacy Guard',
     aiHygKvWinDiag: 'Win11 MissionControlAggregator (Optional Diag)',
+    aiHygKvHostname: 'Имя устройства OAuth (COMPUTERNAME)',
     aiHygKvCacheIde: 'Папки cache/, ide/ и settings.local.json',
     aiHygLinkWebPrivacy: '🌐 Проверить opt-out обучения на claude.ai ↗',
     aiHygLinkWebClassifier: '🌐 Проверить «Classify session states» ↗',
@@ -903,6 +906,7 @@ const UI_STRINGS = {
     aiL7OptWebFetch: 'Блокировать WebFetch /api/web/domain_info',
     aiL7OptHeaders: 'Вырезать заголовки billing / wiggly-dove / ant-did',
     aiL7OptEval: 'Блокировать /api/eval/* (строго — скрывает флаги GrowthBook)',
+    aiL7OptCloudSettings: 'Блокировать /api/claude_code/(user_)settings (облачный синк)',
     aiL7OptAnonId: 'Подменять metadata.user_id случайным хэшем сессии',
     btnL7Start: '▶️ Запустить L7-прокси',
     btnL7Stop: '⏹️ Остановить L7-прокси',
@@ -1547,6 +1551,7 @@ const UI_STRINGS = {
     aiHygKvPitfalls: '配置 / 代理 / Truthiness 陷阱',
     aiHygKvPrivacyHook: 'PreToolUse 隐私防护钩子',
     aiHygKvWinDiag: 'Win11 MissionControlAggregator (可选诊断)',
+    aiHygKvHostname: 'OAuth 注册设备名 (COMPUTERNAME)',
     aiHygKvCacheIde: 'cache/、ide/ 与 settings.local.json',
     aiHygLinkWebPrivacy: '🌐 检查 claude.ai 训练数据退出设置 ↗',
     aiHygLinkWebClassifier: '🌐 检查会话分类开关 ↗',
@@ -1598,6 +1603,7 @@ const UI_STRINGS = {
     aiL7OptWebFetch: '拦截 WebFetch /api/web/domain_info',
     aiL7OptHeaders: '剥离 billing / wiggly-dove / ant-did 请求头',
     aiL7OptEval: '拦截 /api/eval/*（严格模式，隐藏 GrowthBook 特性开关）',
+    aiL7OptCloudSettings: '拦截 /api/claude_code/(user_)settings（云端同步）',
     aiL7OptAnonId: '按会话匿名化 metadata.user_id 设备哈希',
     btnL7Start: '▶️ 启动 L7 代理',
     btnL7Stop: '⏹️ 停止 L7 代理',
@@ -2130,8 +2136,8 @@ const RULE_I18N = {
     zh: { title: '禁止应用读取无线电状态与运行应用诊断', desc: '阻止应用读取蓝牙/Wi-Fi 无线电状态以及其他正在运行的程序信息（例如检测 VPN 客户端）。', side: '商店应用将无法控制蓝牙开关或读取其他应用诊断数据。' }
   },
   cli_ai_telemetry_env: {
-    en: { title: 'Disable CLI & AI Tool Telemetry (Claude Code, Codex, Gemini, Goose, OpenTelemetry, .NET)', desc: 'Sets safe user environment opt-out variables (DO_NOT_TRACK, DISABLE_TELEMETRY, DISABLE_ERROR_REPORTING, CLAUDE_CODE_DISABLE_1P_EVENT_LOGGING, CLAUDE_CODE_ATTRIBUTION_HEADER=0, CLAUDE_CODE_HIDE_ACCOUNT_INFO, CLAUDE_CODE_FORCE_WINDOWS_CREDMAN, DISABLE_NON_ESSENTIAL_MODEL_CALLS, CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF, CODEX_DISABLE_TELEMETRY, GEMINI_TELEMETRY_ENABLED=false, OTEL_SDK_DISABLED, GH_TELEMETRY, WRANGLER_SEND_METRICS, NEXT/ASTRO/VERCEL_TELEMETRY_DISABLED, etc.).', side: 'New terminals, AI agents, and SDKs stop sending usage/crash telemetry and Claude moves tokens into Windows Credential Manager. For strict GrowthBook/autoupdater blocking, use the separate Strict Claude rule below.' },
-    zh: { title: '关闭 CLI 与 AI 工具遥测 (Claude Code/Codex/Gemini/Goose/OpenTelemetry)', desc: '配置安全环境变量（DO_NOT_TRACK、DISABLE_TELEMETRY、CLAUDE_CODE_DISABLE_1P_EVENT_LOGGING、CLAUDE_CODE_ATTRIBUTION_HEADER=0、CLAUDE_CODE_FORCE_WINDOWS_CREDMAN、DISABLE_NON_ESSENTIAL_MODEL_CALLS、CODEX_DISABLE_TELEMETRY、GEMINI_TELEMETRY_ENABLED=false、OTEL_SDK_DISABLED 等），关闭后台遥测并将 Claude 凭据移入 Windows 凭据管理器。', side: '新终端与 AI 代理将停止上报遥测；如需彻底关闭 GrowthBook 与自动更新，请开启下方严格模式规则。' }
+    en: { title: 'Disable CLI & AI Tool Telemetry (Claude Code, Codex, Gemini, Goose, OpenTelemetry, .NET)', desc: 'Sets user environment opt-out variables (DO_NOT_TRACK, DISABLE_TELEMETRY, DISABLE_ERROR_REPORTING, CLAUDE_CODE_DISABLE_1P_EVENT_LOGGING, CLAUDE_CODE_ATTRIBUTION_HEADER=0, CLAUDE_CODE_HIDE_ACCOUNT_INFO, CLAUDE_CODE_FORCE_WINDOWS_CREDMAN, DISABLE_NON_ESSENTIAL_MODEL_CALLS, DISABLE_AUTO_MIGRATE_TO_NATIVE, CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS, CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF, CODEX_DISABLE_TELEMETRY, GEMINI_TELEMETRY_ENABLED=false, OTEL_SDK_DISABLED, GH_TELEMETRY, WRANGLER_SEND_METRICS, NEXT/ASTRO/VERCEL_TELEMETRY_DISABLED, etc.).', side: 'New terminals, AI agents, and SDKs stop sending usage/crash telemetry and Claude moves tokens into Windows Credential Manager (MSYS/Git Bash caveat #29049). Note: DISABLE_TELEMETRY / DO_NOT_TRACK disable remote GrowthBook flags in Claude Code (may hide models in /model #108726, Remote Control #29580, keybindings.json #31852, or reduce prompt cache TTL 1h -> 5m #45381). For zero-side-effect 1P filtering, use the L7 Telemetry Filter Proxy in the AI Hygiene tab.' },
+    zh: { title: '关闭 CLI 与 AI 工具遥测 (Claude Code/Codex/Gemini/Goose/OpenTelemetry)', desc: '配置环境变量（DO_NOT_TRACK、DISABLE_TELEMETRY、CLAUDE_CODE_DISABLE_1P_EVENT_LOGGING、CLAUDE_CODE_ATTRIBUTION_HEADER=0、CLAUDE_CODE_FORCE_WINDOWS_CREDMAN、DISABLE_NON_ESSENTIAL_MODEL_CALLS、DISABLE_AUTO_MIGRATE_TO_NATIVE、CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS、CODEX_DISABLE_TELEMETRY、GEMINI_TELEMETRY_ENABLED=false、OTEL_SDK_DISABLED 等），关闭后台遥测并将 Claude 凭据移入 Windows 凭据管理器。', side: '注意：DISABLE_TELEMETRY / DO_NOT_TRACK 会关闭 Claude Code 的远程 GrowthBook 特性开关（可能影响 /model #108726、Remote Control #29580、keybindings.json #31852 及 1 小时缓存 TTL #45381）。如需无副作用拦截 1P 遥测，请使用「AI 隐私清理」页中的本地 L7 过滤代理。' }
   },
   claude_strict_privacy_env: {
     en: { title: 'Strict Claude Code Privacy Mode (Disable GrowthBook, Non-Essential Traffic, AutoUpdater & Auto-Memory)', desc: 'Enables CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, disables GrowthBook polling (CLAUDE_CODE_DISABLE_GROWTHBOOK=1, DISABLE_GROWTHBOOK=1 — also fixes memory leak #32692), disables background auto-updates (DISABLE_AUTOUPDATER=1, DISABLE_UPDATES=1), and disables auto-memory (CLAUDE_CODE_DISABLE_AUTO_MEMORY=1).', side: 'Maximum silence, but disables security auto-updates (update manually via claude update) and remote GrowthBook feature flags (may hide new models in /model, /usage, or Remote Control). For surgical 1P telemetry blocking without losing GrowthBook, use the L7 Telemetry Filter Proxy in the AI Hygiene tab.' },
@@ -2322,8 +2328,8 @@ const RULE_I18N = {
     zh: { title: '在 Hosts 中屏蔽微软核心遥测域名', desc: '屏蔽 vortex.data.microsoft.com、telecommand.telemetry.microsoft.com 等核心遥测节点。', side: '可能影响 Windows Insider 和反馈中心。' }
   },
   hosts_ai_analytics_endpoints: {
-    en: { title: 'Block AI-Client Analytics Servers (Datadog US5, Sentry, Honeycomb, Intercom, Statsig, PostHog, Segment) in Hosts', desc: 'Blocks telemetry and product-analytics domains used by Claude/AI clients and Windows (Datadog US5, Sentry DSN, Honeycomb, Intercom, Statsig, PostHog, Segment, Amplitude, Mixpanel, Microsoft Events) without touching api.anthropic.com or model APIs.', side: 'Enable AFTER the CLI telemetry env rule to avoid retry loops (#23474). Does not affect AI models, though Intercom widgets or A/B tests on third-party sites may be skipped.' },
-    zh: { title: '在 Hosts 中屏蔽 AI 客户端分析服务器 (Datadog US5/Sentry/Honeycomb/Intercom/Statsig/PostHog/Segment)', desc: '屏蔽 Claude 与 AI 客户端使用的遥测域名（Datadog US5、Sentry、Honeycomb、Intercom、Statsig、PostHog、Segment 等），不影响 api.anthropic.com 与模型 API。', side: '建议先启用 CLI 遥测环境变量规则再开启本项（避免重试风暴 #23474）。不影响模型本身。' }
+    en: { title: 'Block AI-Client Analytics Servers (Datadog US5, Sentry, Honeycomb, Intercom, LaunchDarkly, Statsig, PostHog, Segment) in Hosts', desc: 'Blocks telemetry and product-analytics domains used by Claude/AI clients and Windows (Datadog US5, Sentry DSN, Honeycomb, Intercom & intercomcdn, LaunchDarkly, Statsig & api.statsig.com, PostHog, Segment, Amplitude, Mixpanel, Microsoft Events) without touching api.anthropic.com or model APIs.', side: 'Enable AFTER the CLI telemetry env rule to avoid retry loops (#23474). Does not affect AI models, though Intercom widgets or A/B tests on third-party sites may be skipped.' },
+    zh: { title: '在 Hosts 中屏蔽 AI 客户端分析服务器 (Datadog US5/Sentry/Honeycomb/Intercom/LaunchDarkly/Statsig/PostHog/Segment)', desc: '屏蔽 Claude 与 AI 客户端使用的遥测域名（Datadog US5、Sentry、Honeycomb、Intercom/intercomcdn、LaunchDarkly、Statsig/api.statsig.com、PostHog、Segment 等），不影响 api.anthropic.com 与模型 API。', side: '建议先启用 CLI 遥测环境变量规则再开启本项（避免重试风暴 #23474）。不影响模型本身。' }
   }
 };
 

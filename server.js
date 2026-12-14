@@ -10,7 +10,7 @@ try {
     if (mergedCas.length > 0) tls.setDefaultCACertificates(mergedCas);
   }
 } catch (_) {}
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const GITHUB_REPO = 'Gumko/geoguard-anti-ai';
 const os = require('os');
 const path = require('path');

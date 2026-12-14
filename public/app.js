@@ -3012,6 +3012,7 @@ function renderAiHygiene() {
         ${kv(t('aiHygKvIocCheck'), (secA.iocAlerts || []).length > 0 ? `<span class="warn-text">${escapeHtml(secA.iocAlerts.join(' | '))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
         ${kv(t('aiHygKvPitfalls'), (secA.pitfalls || []).length > 0 ? `<span class="warn-text">${escapeHtml(secA.pitfalls.join(' | '))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
         ${kv(t('aiHygKvWinDiag'), secA.winOptionalDiagEnabled ? `<span class="warn-text">${escapeHtml(t('aiHygYes'))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygNo'))}</span>`)}
+        ${kv(t('aiHygKvHostname'), secA.hostname ? `<span class="muted">${escapeHtml(secA.hostname)}</span>` : '—')}
         <div class="hygiene-inline-btns mt-6">
           <a href="https://claude.ai/settings/data-privacy-controls" target="_blank" rel="noopener noreferrer" class="btn-xs">${escapeHtml(t('aiHygLinkWebPrivacy'))}</a>
           <a href="https://claude.ai/new#settings/claude-code" target="_blank" rel="noopener noreferrer" class="btn-xs">${escapeHtml(t('aiHygLinkWebClassifier'))}</a>
@@ -3256,6 +3257,7 @@ async function handleToggleL7Proxy() {
           blockWebPreflight: Boolean(document.getElementById('l7OptWebFetch')?.checked),
           stripTrackingHeaders: Boolean(document.getElementById('l7OptHeaders')?.checked),
           blockEvalFlags: Boolean(document.getElementById('l7OptEval')?.checked),
+          blockCloudSettings: Boolean(document.getElementById('l7OptCloudSettings')?.checked),
           anonymizeDeviceId: Boolean(document.getElementById('l7OptAnonId')?.checked)
         };
     state.aiL7Proxy = await api('/api/ai-hygiene/proxy', { method: 'POST', body: JSON.stringify(payload) });
@@ -3312,6 +3314,7 @@ function renderAiL7Proxy() {
     ['l7OptWebFetch', p.options?.blockWebPreflight !== false],
     ['l7OptHeaders', p.options?.stripTrackingHeaders !== false],
     ['l7OptEval', Boolean(p.options?.blockEvalFlags)],
+    ['l7OptCloudSettings', Boolean(p.options?.blockCloudSettings)],
     ['l7OptAnonId', Boolean(p.options?.anonymizeDeviceId)]
   ];
   for (const [elId, checked] of optMap) {

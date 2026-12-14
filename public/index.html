@@ -460,6 +460,7 @@
           <label class="l7-check"><input type="checkbox" id="l7OptWebFetch" checked /> <span data-i18n="aiL7OptWebFetch">Block WebFetch /api/web/domain_info</span></label>
           <label class="l7-check"><input type="checkbox" id="l7OptHeaders" checked /> <span data-i18n="aiL7OptHeaders">Strip billing / wiggly-dove / ant-did headers</span></label>
           <label class="l7-check"><input type="checkbox" id="l7OptEval" /> <span data-i18n="aiL7OptEval">Block /api/eval/* (strict — hides GrowthBook flags)</span></label>
+          <label class="l7-check"><input type="checkbox" id="l7OptCloudSettings" /> <span data-i18n="aiL7OptCloudSettings">Block /api/claude_code/(user_)settings (cloud sync)</span></label>
           <label class="l7-check"><input type="checkbox" id="l7OptAnonId" /> <span data-i18n="aiL7OptAnonId">Anonymize metadata.user_id device hash per session</span></label>
         </div>
 
@@ -515,7 +516,7 @@
   <div id="aboutModal" class="modal-backdrop hidden">
     <div class="modal-box">
       <div class="modal-head">
-        <h2><span data-i18n="aboutTitle">ℹ️ About GeoGuard Anti-AI</span> <span id="aboutVersionTag" class="ver-tag">v1.2.1</span></h2>
+        <h2><span data-i18n="aboutTitle">ℹ️ About GeoGuard Anti-AI</span> <span id="aboutVersionTag" class="ver-tag">v1.2.2</span></h2>
         <button id="btnCloseAbout" class="btn-xs" data-i18n="btnClose">✕ Close</button>
       </div>
       <p class="small mb-10" style="color:var(--accent);font-weight:600;" data-i18n="subtitle">Windows geolocation leak, browser, network & AI telemetry audit</p>
