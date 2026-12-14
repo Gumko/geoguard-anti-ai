@@ -2646,17 +2646,24 @@ async function handleScanAiHygiene(silent = false) {
 
 async function handleAiHygieneAction(action) {
   if (!action || state.aiHygieneBusy) return;
-  const confirmKeyMap = {
+  const provider = state.aiHygieneProvider || 'claude';
+  const baseKeyMap = {
     harden_settings: 'aiHygConfirmHarden',
     harden_strict: 'aiHygConfirmStrict',
+    install_privacy_hook: 'aiHygConfirmInstallHook',
+    remove_privacy_hook: 'aiHygConfirmRemoveHook',
     clean_telemetry_ids: 'aiHygConfirmTelemetry',
     clean_sessions_history: 'aiHygConfirmSessions',
     clean_cowork_vm: 'aiHygConfirmCowork',
     clean_wsl_traces: 'aiHygConfirmWsl',
+    reset_msix_package: 'aiHygConfirmResetMsix',
     full_account_reset: 'aiHygConfirmFull'
   };
+  const baseKey = baseKeyMap[action] || 'aiHygConfirmTelemetry';
+  const providerKey = provider !== 'claude' ? `${baseKey}_${provider}` : baseKey;
+  const confirmMsg = t(providerKey) !== providerKey ? t(providerKey) : t(baseKey);
   const ok = await showConfirmDialog(
-    t(confirmKeyMap[action] || 'aiHygConfirmTelemetry'),
+    confirmMsg,
     t('aiHygConfirmTitle'),
     t('aiHygConfirmOk')
   );
@@ -2668,7 +2675,7 @@ async function handleAiHygieneAction(action) {
   try {
     const resp = await api('/api/ai-hygiene/action', {
       method: 'POST',
-      body: JSON.stringify({ provider: state.aiHygieneProvider || 'claude', action })
+      body: JSON.stringify({ provider, action })
     });
     if (resp.scan) state.aiHygiene = resp.scan;
     renderAiHygiene();
@@ -2686,7 +2693,9 @@ async function handleAiHygieneAction(action) {
       lines.push(`<div class="small warn-text mt-6">${escapeHtml(t('aiHygActionSkipped', { n: sList.length, items: sList.slice(0, 5).join(', ') }))}</div>`);
     }
     if (ar.browserCookieReminder) {
-      lines.push(`<div class="small mt-6" style="color:#facc15;">⚠️ ${escapeHtml(t('aiHygActionCookieRemind'))}</div>`);
+      const remKey = provider !== 'claude' ? `aiHygCookieRemind_${provider}` : 'aiHygActionCookieRemind';
+      const remText = t(remKey) !== remKey ? t(remKey) : t('aiHygActionCookieRemind');
+      lines.push(`<div class="small mt-6" style="color:#facc15;">⚠️ ${escapeHtml(remText)}</div>`);
     }
     if (resBox) {
       resBox.innerHTML = `<div class="ok-box">${lines.join('')}</div>`;
@@ -2740,14 +2749,16 @@ async function handleRestoreAiBackup(backupId) {
   }
 }
 
-function renderBrowserTracesCard(browserTraces) {
+function renderBrowserTracesCard(browserTraces, provider = 'claude', cardNum = 6) {
+  const defaultDomains = { claude: 'claude.ai', openai: 'chatgpt.com', cursor: 'cursor.com', gemini: 'gemini.google.com' };
   const list = Array.isArray(browserTraces) ? browserTraces : [];
   const dirty = list.length > 0;
   const rowsHtml = dirty
     ? list.map((b) => {
-        const dom = (b.matchedDomains && b.matchedDomains[0]) || 'claude.ai';
+        const dom = (b.matchedDomains && b.matchedDomains[0]) || defaultDomains[provider] || 'claude.ai';
         const extras = [];
-        if (b.hasAntDidHint) extras.push(t('aiHygBrowserAntDid'));
+        if (b.matchedCookies && b.matchedCookies.length > 0) extras.push(b.matchedCookies.join(', '));
+        else if (b.hasAntDidHint) extras.push(t('aiHygBrowserAntDid'));
         if (b.cookiesLocked) extras.push(t('aiHygBrowserCookiesLocked'));
         return `
           <div class="browser-trace-row">
@@ -2763,7 +2774,7 @@ function renderBrowserTracesCard(browserTraces) {
   return `
     <div class="hygiene-card ${dirty ? 'has-traces' : 'clean-card'}">
       <div class="hygiene-card-head">
-        <span>${escapeHtml(t('aiHygCardBrowsers'))}</span>
+        <span>${cardNum}. ${escapeHtml(t('aiHygCardBrowsers'))}</span>
         <span class="pill-sm ${dirty ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(dirty ? `${list.length}` : t('aiHygClean'))}</span>
       </div>
       ${rowsHtml}
@@ -2779,7 +2790,7 @@ function renderBackupsBox(backups) {
     <div class="mini-row">
       <div>
         <strong>${escapeHtml(b.action)}</strong>
-        <span class="muted small"> · ${escapeHtml(new Date(b.createdAt).toLocaleString())} · ${(b.files || []).join(', ')}</span>
+        <span class="muted small"> · ${escapeHtml(new Date(b.createdAt).toLocaleString())} · ${escapeHtml((b.files || []).join(', '))}</span>
       </div>
       ${b.restorable ? `<button type="button" class="btn-xs" data-restore-backup="${escapeHtml(b.id)}">${escapeHtml(t('aiHygBtnRestoreBackup'))}</button>` : ''}
     </div>
@@ -2837,7 +2848,7 @@ function renderAiHygiene() {
   if (data.provider === 'claude') {
     const sa = data.settingsAudit || {};
     hardenedOk = !!sa.fullyHardened;
-    hardenedLabel = hardenedOk ? t('aiHygHardenedOk') : t('aiHygHardenedPartial', { n: sa.combinedEnvCount || 0, total: sa.totalRecommendedEnv || 13 });
+    hardenedLabel = hardenedOk ? t('aiHygHardenedOk') : t('aiHygHardenedPartial', { n: sa.combinedEnvCount || 0, total: sa.totalRecommendedEnv || 15 });
   } else if (data.provider === 'openai') {
     hardenedOk = Boolean(data.configAudit && data.configAudit.fullyHardened);
     hardenedLabel = hardenedOk ? t('aiHygHardenedOk') : t('aiHygNo');
@@ -2875,8 +2886,21 @@ function renderAiHygiene() {
     const sa = data.settingsAudit || {};
     const cd = data.cliDirs || {};
     const dt = data.desktop || {};
+    const secA = data.securityAudit || {};
     const wslTraces = Array.isArray(data.wslTraces) ? data.wslTraces : [];
     const ideExt = Array.isArray(data.ideExtensions) ? data.ideExtensions : [];
+
+    // Update dynamic PreToolUse hook button & MSIX reset button
+    const hookBtn = document.getElementById('btnClaudePrivacyHook');
+    if (hookBtn) {
+      const installed = Boolean(secA.privacyHookInstalled);
+      hookBtn.setAttribute('data-ai-action', installed ? 'remove_privacy_hook' : 'install_privacy_hook');
+      hookBtn.textContent = installed ? t('btnClaudePrivacyHookRemove') : t('btnClaudePrivacyHookInstall');
+    }
+    const msixBtn = document.getElementById('btnClaudeResetMsix');
+    if (msixBtn) {
+      msixBtn.classList.toggle('hidden', !dt.msixPackageName);
+    }
 
     const idTags = (cj.foundIdentityKeys || []).length > 0
       ? `<div class="hygiene-tags">${cj.foundIdentityKeys.map((k) => `<span class="hygiene-tag${k === 'oauthAccount' || k === 'userID' || k === 'machineID' || k === 'remoteControlMachineId' ? ' danger' : ''}">${escapeHtml(k)}</span>`).join('')}</div>`
@@ -2887,9 +2911,10 @@ function renderAiHygiene() {
       : `<div class="hygiene-tags"><span class="hygiene-tag ok">${escapeHtml(t('aiHygHardenedOk'))}</span></div>`;
 
     const jsonDirty = (cj.foundIdentityKeys || []).length > 0 || (cj.backupFilesCount || 0) > 0 || (cj.oauthSuffixFilesCount || 0) > 0;
-    const cliDirty = (cd.telemetrySpool?.files > 0) || (cd.projectsTranscripts?.files > 0) || cd.credentialsJson?.exists || (cd.tempArtifacts?.files > 0) || (cd.internalBackups?.files > 0);
-    const desktopDirty = (dt.roaming?.files > 0) || dt.msixHasElectronData || (dt.local?.files > 0) || (dt.localData?.files > 0);
+    const cliDirty = (cd.telemetrySpool?.files > 0) || (cd.statsigCache?.files > 0) || (cd.debugLogs?.files > 0) || (cd.projectsTranscripts?.files > 0) || (cd.historyJsonl?.exists) || (cd.fileHistory?.files > 0) || (cd.shellSnapshots?.files > 0) || (cd.pasteCache?.files > 0) || cd.credentialsJson?.exists || (cd.tempArtifacts?.files > 0) || (cd.internalBackups?.files > 0) || (cd.cacheDir?.files > 0) || (cd.ideDir?.files > 0) || (cd.nodeCliCache?.files > 0) || (cd.roamingCliCache?.files > 0);
+    const desktopDirty = (dt.roaming?.files > 0) || dt.msixHasElectronData || (dt.local?.files > 0) || (dt.localData?.files > 0) || (dt.vmBundles?.files > 0) || dt.hasElectronCookies;
     const osDirty = (osSt.credManagerTargets || []).length > 0 || (osSt.nativeMessagingKeys || []).length > 0 || osSt.runAutostart || osSt.protocolHandler || wslTraces.length > 0;
+    const secDirty = (secA.managedPolicyFiles?.length > 0) || (secA.managedPolicyRegKeys?.length > 0) || (secA.dangerousOtel?.length > 0) || (secA.iocAlerts?.length > 0) || (secA.pitfalls?.length > 0);
 
     const wslText = wslTraces.length > 0
       ? `<span class="warn-text">${escapeHtml(wslTraces.map((w) => `${w.distro}/${w.user}`).join(', '))}</span>`
@@ -2900,6 +2925,8 @@ function renderAiHygiene() {
     const ideText = ideExt.length > 0
       ? `<span class="warn-text">${escapeHtml(ideExt.map((x) => x.ide).join(', '))}</span>`
       : `<span class="ok-text">${escapeHtml(t('aiHygNone'))}</span>`;
+
+    const managedList = [...(secA.managedPolicyFiles || []), ...(secA.managedPolicyRegKeys || [])];
 
     cardsInner = `
       <div class="hygiene-card ${jsonDirty ? 'has-traces' : 'clean-card'}">
@@ -2919,14 +2946,14 @@ function renderAiHygiene() {
       <div class="hygiene-card ${sa.fullyHardened ? 'clean-card' : 'has-traces'}">
         <div class="hygiene-card-head">
           <span>${escapeHtml(t('aiHygCardSettings'))}</span>
-          <span class="pill-sm ${sa.fullyHardened ? 'pill-vpn' : 'pill-warn'}">${escapeHtml(sa.fullyHardened ? t('aiHygHardenedOk') : `${sa.combinedEnvCount || 0}/${sa.totalRecommendedEnv || 13}`)}</span>
+          <span class="pill-sm ${sa.fullyHardened ? 'pill-vpn' : 'pill-warn'}">${escapeHtml(sa.fullyHardened ? t('aiHygHardenedOk') : `${sa.combinedEnvCount || 0}/${sa.totalRecommendedEnv || 15}`)}</span>
         </div>
         ${kv(t('aiHygKvWebFetch'), sa.skipWebFetchPreflight ? `<span class="ok-text">true</span>` : `<span class="warn-text">false / unset</span>`)}
         ${kv(t('aiHygKvAttrib'), sa.attributionClean ? `<span class="ok-text">${escapeHtml(t('aiHygYes'))}</span>` : `<span class="warn-text">${escapeHtml(t('aiHygNo'))}</span>`)}
         ${kv(t('aiHygKvCleanupDays'), sa.cleanupPeriodDays != null ? `${sa.cleanupPeriodDays}d` : 'default (30d)')}
         ${kv(t('aiHygKvStrictMode'), sa.strictModeEnabled ? `<span class="ok-text">${escapeHtml(t('aiHygYes'))}</span>` : `<span class="muted">${escapeHtml(t('aiHygNo'))}</span>`)}
         ${kv(t('aiHygKvBaseUrl'), sa.anthropicBaseUrl ? escapeHtml(sa.anthropicBaseUrl) : `<span class="muted">api.anthropic.com</span>`)}
-        ${kv(t('aiHygKvEnvFlags'), `${sa.combinedEnvCount || 0} / ${sa.totalRecommendedEnv || 13}`)}
+        ${kv(t('aiHygKvEnvFlags'), `${sa.combinedEnvCount || 0} / ${sa.totalRecommendedEnv || 15}`)}
         ${missingEnvTags}
       </div>
 
@@ -2937,6 +2964,7 @@ function renderAiHygiene() {
         </div>
         ${kv(t('aiHygKvSpool'), fmtStat(cd.telemetrySpool))}
         ${kv(t('aiHygKvInternalBackups'), fmtStat(cd.internalBackups))}
+        ${kv(t('aiHygKvCacheIde'), `${(cd.cacheDir?.files || 0) + (cd.ideDir?.files || 0) + (cd.settingsLocal?.files || 0)} (${formatBytes((cd.cacheDir?.bytes || 0) + (cd.ideDir?.bytes || 0) + (cd.settingsLocal?.bytes || 0))})`)}
         ${kv(t('aiHygKvStatsig'), `${(cd.statsigCache?.files || 0) + (cd.debugLogs?.files || 0)} (${formatBytes((cd.statsigCache?.bytes || 0) + (cd.debugLogs?.bytes || 0))})`)}
         ${kv(t('aiHygKvTranscripts'), `${(cd.projectsTranscripts?.files || 0) + (cd.historyJsonl?.files || 0)} (${formatBytes((cd.projectsTranscripts?.bytes || 0) + (cd.historyJsonl?.bytes || 0))})`)}
         ${kv(t('aiHygKvSnapshots'), `${(cd.fileHistory?.files || 0) + (cd.shellSnapshots?.files || 0) + (cd.pasteCache?.files || 0)} (${formatBytes((cd.fileHistory?.bytes || 0) + (cd.shellSnapshots?.bytes || 0) + (cd.pasteCache?.bytes || 0))})`)}
@@ -2971,17 +2999,36 @@ function renderAiHygiene() {
         ${kv(t('aiHygKvIdeExt'), ideText)}
       </div>
 
-      ${renderBrowserTracesCard(data.browserTraces)}
+      ${renderBrowserTracesCard(data.browserTraces, 'claude', 6)}
+
+      <div class="hygiene-card ${secDirty ? 'has-traces' : 'clean-card'}">
+        <div class="hygiene-card-head">
+          <span>${escapeHtml(t('aiHygCardSecurity'))}</span>
+          <span class="pill-sm ${secDirty ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(secDirty ? t('aiHygFound') : t('aiHygClean'))}</span>
+        </div>
+        ${kv(t('aiHygKvPrivacyHook'), secA.privacyHookInstalled ? `<span class="ok-text">${escapeHtml(t('aiHygYes'))}</span>` : `<span class="warn-text">${escapeHtml(t('aiHygNo'))}</span>`)}
+        ${kv(t('aiHygKvManagedPolicies'), managedList.length > 0 ? `<span class="warn-text">${escapeHtml(managedList.join(', '))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygNone'))}</span>`)}
+        ${kv(t('aiHygKvOtelExport'), (secA.dangerousOtel || []).length > 0 ? `<span class="warn-text">${escapeHtml(secA.dangerousOtel.join(', '))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
+        ${kv(t('aiHygKvIocCheck'), (secA.iocAlerts || []).length > 0 ? `<span class="warn-text">${escapeHtml(secA.iocAlerts.join(' | '))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
+        ${kv(t('aiHygKvPitfalls'), (secA.pitfalls || []).length > 0 ? `<span class="warn-text">${escapeHtml(secA.pitfalls.join(' | '))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
+        ${kv(t('aiHygKvWinDiag'), secA.winOptionalDiagEnabled ? `<span class="warn-text">${escapeHtml(t('aiHygYes'))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygNo'))}</span>`)}
+        <div class="hygiene-inline-btns mt-6">
+          <a href="https://claude.ai/settings/data-privacy-controls" target="_blank" rel="noopener noreferrer" class="btn-xs">${escapeHtml(t('aiHygLinkWebPrivacy'))}</a>
+          <a href="https://claude.ai/new#settings/claude-code" target="_blank" rel="noopener noreferrer" class="btn-xs">${escapeHtml(t('aiHygLinkWebClassifier'))}</a>
+        </div>
+      </div>
     `;
   } else if (data.provider === 'openai') {
     const ca = data.configAudit || {};
     const cd = data.cliDirs || {};
     const dt = data.desktop || {};
+    const codexDirty = !ca.fullyHardened || cd.authJson?.exists || (cd.sessions?.files > 0) || cd.historyJsonl?.exists || (cd.logs?.files > 0) || (cd.tempArtifacts?.files > 0);
+    const deskDirty = (dt.roaming?.files > 0) || (dt.local?.files > 0) || (dt.msixData?.files > 0) || dt.hasElectronCookies || ((osSt.credManagerTargets || []).length > 0);
     cardsInner = `
-      <div class="hygiene-card ${ca.fullyHardened && !cd.authJson?.exists ? 'clean-card' : 'has-traces'}">
+      <div class="hygiene-card ${codexDirty ? 'has-traces' : 'clean-card'}">
         <div class="hygiene-card-head">
           <span>${escapeHtml(t('aiHygCardCodex'))}</span>
-          <span class="pill-sm ${ca.fullyHardened ? 'pill-vpn' : 'pill-warn'}">${escapeHtml(ca.fullyHardened ? t('aiHygHardenedOk') : t('aiHygFound'))}</span>
+          <span class="pill-sm ${codexDirty ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(codexDirty ? t('aiHygFound') : t('aiHygClean'))}</span>
         </div>
         ${kv(t('aiHygKvCodexToml'), ca.analyticsDisabledInToml ? `<span class="ok-text">${escapeHtml(t('aiHygYes'))}</span>` : `<span class="warn-text">${escapeHtml(t('aiHygNo'))}</span>`)}
         ${kv('CODEX_DISABLE_TELEMETRY', ca.codexEnvDisabled ? `<span class="ok-text">1</span>` : `<span class="warn-text">unset</span>`)}
@@ -2990,10 +3037,10 @@ function renderAiHygiene() {
         ${kv('Logs / %TEMP%', `${(cd.logs?.files || 0) + (cd.tempArtifacts?.files || 0)} (${formatBytes((cd.logs?.bytes || 0) + (cd.tempArtifacts?.bytes || 0))})`)}
       </div>
 
-      <div class="hygiene-card ${dt.roaming?.files > 0 || dt.msixData?.files > 0 ? 'has-traces' : 'clean-card'}">
+      <div class="hygiene-card ${deskDirty ? 'has-traces' : 'clean-card'}">
         <div class="hygiene-card-head">
           <span>${escapeHtml(t('aiHygCardChatGptDesktop'))}</span>
-          <span class="pill-sm ${dt.roaming?.files > 0 || dt.msixData?.files > 0 ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(dt.roaming?.files > 0 || dt.msixData?.files > 0 ? t('aiHygFound') : t('aiHygClean'))}</span>
+          <span class="pill-sm ${deskDirty ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(deskDirty ? t('aiHygFound') : t('aiHygClean'))}</span>
         </div>
         ${kv(t('aiHygKvMsix'), dt.msixPackageName ? escapeHtml(dt.msixPackageName) : `<span class="ok-text">${escapeHtml(t('aiHygNone'))}</span>`)}
         ${kv('MSIX LocalCache', fmtStat(dt.msixData))}
@@ -3003,8 +3050,9 @@ function renderAiHygiene() {
         ${kv(t('aiHygKvCredMan'), (osSt.credManagerTargets || []).length > 0 ? `<span class="warn-text">${escapeHtml(osSt.credManagerTargets.join(', '))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
       </div>
 
-      ${renderBrowserTracesCard(data.browserTraces)}
+      ${renderBrowserTracesCard(data.browserTraces, 'openai', 3)}
     `;
+    noteHtml = `<div class="hygiene-note">ℹ️ ${escapeHtml(t('aiHygNote_openai'))}</div>`;
   } else if (data.provider === 'cursor') {
     const st = data.storageAudit || {};
     const sa = data.settingsAudit || {};
@@ -3012,6 +3060,7 @@ function renderAiHygiene() {
     const idTags = (st.foundIdKeys || []).length > 0
       ? `<div class="hygiene-tags">${st.foundIdKeys.map((k) => `<span class="hygiene-tag danger">${escapeHtml(k)}</span>`).join('')}</div>`
       : `<div class="hygiene-tags"><span class="hygiene-tag ok">${escapeHtml(t('aiHygClean'))}</span></div>`;
+    const dirsDirty = dr.hasElectronCookies || (dr.logs?.files > 0) || (dr.crashpad?.files > 0) || (dr.history?.files > 0) || (dr.workspaceStorage?.files > 0) || dr.stateDb?.exists || ((osSt.credManagerTargets || []).length > 0);
 
     cardsInner = `
       <div class="hygiene-card ${(st.foundIdKeys || []).length > 0 ? 'has-traces' : 'clean-card'}">
@@ -3033,10 +3082,10 @@ function renderAiHygiene() {
         ${kv(t('aiHygKvCursorCrash'), sa.crashReporterOff ? `<span class="ok-text">${escapeHtml(t('aiHygYes'))}</span>` : `<span class="warn-text">${escapeHtml(t('aiHygNo'))}</span>`)}
       </div>
 
-      <div class="hygiene-card ${dr.hasElectronCookies || dr.logs?.files > 0 ? 'has-traces' : 'clean-card'}">
+      <div class="hygiene-card ${dirsDirty ? 'has-traces' : 'clean-card'}">
         <div class="hygiene-card-head">
           <span>${escapeHtml(t('aiHygCardCursorDirs'))}</span>
-          <span class="pill-sm ${dr.hasElectronCookies || dr.logs?.files > 0 ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(dr.hasElectronCookies || dr.logs?.files > 0 ? t('aiHygFound') : t('aiHygClean'))}</span>
+          <span class="pill-sm ${dirsDirty ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(dirsDirty ? t('aiHygFound') : t('aiHygClean'))}</span>
         </div>
         ${kv('logs / Crashpad', `${(dr.logs?.files || 0) + (dr.crashpad?.files || 0)} (${formatBytes((dr.logs?.bytes || 0) + (dr.crashpad?.bytes || 0))})`)}
         ${kv('History / workspaceStorage', `${(dr.history?.files || 0) + (dr.workspaceStorage?.files || 0)} (${formatBytes((dr.history?.bytes || 0) + (dr.workspaceStorage?.bytes || 0))})`)}
@@ -3045,11 +3094,13 @@ function renderAiHygiene() {
         ${kv(t('aiHygKvCredMan'), (osSt.credManagerTargets || []).length > 0 ? `<span class="warn-text">${escapeHtml(osSt.credManagerTargets.join(', '))}</span>` : `<span class="ok-text">${escapeHtml(t('aiHygClean'))}</span>`)}
       </div>
 
-      ${renderBrowserTracesCard(data.browserTraces)}
+      ${renderBrowserTracesCard(data.browserTraces, 'cursor', 4)}
     `;
+    noteHtml = `<div class="hygiene-note">ℹ️ ${escapeHtml(t('aiHygNote_cursor'))}</div>`;
   } else if (data.provider === 'gemini') {
     const sa = data.settingsAudit || {};
     const cd = data.cliDirs || {};
+    const gDirsDirty = cd.oauthCreds?.exists || cd.googleAccounts?.exists || cd.installationId?.exists || cd.userId?.exists || (cd.logs?.files > 0) || (cd.localCache?.files > 0) || (cd.tmp?.files > 0) || (cd.history?.files > 0);
     cardsInner = `
       <div class="hygiene-card ${sa.fullyHardened ? 'clean-card' : 'has-traces'}">
         <div class="hygiene-card-head">
@@ -3061,10 +3112,10 @@ function renderAiHygiene() {
         ${kv('GEMINI_TELEMETRY_ENABLED=false', sa.osEnvDisabled ? `<span class="ok-text">${escapeHtml(t('aiHygYes'))}</span>` : `<span class="warn-text">${escapeHtml(t('aiHygNo'))}</span>`)}
       </div>
 
-      <div class="hygiene-card ${cd.oauthCreds?.exists || cd.installationId?.exists || cd.logs?.files > 0 ? 'has-traces' : 'clean-card'}">
+      <div class="hygiene-card ${gDirsDirty ? 'has-traces' : 'clean-card'}">
         <div class="hygiene-card-head">
           <span>${escapeHtml(t('aiHygCardGeminiDirs'))}</span>
-          <span class="pill-sm ${cd.oauthCreds?.exists || cd.installationId?.exists ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(cd.oauthCreds?.exists || cd.installationId?.exists ? t('aiHygFound') : t('aiHygClean'))}</span>
+          <span class="pill-sm ${gDirsDirty ? 'pill-warn' : 'pill-vpn'}">${escapeHtml(gDirsDirty ? t('aiHygFound') : t('aiHygClean'))}</span>
         </div>
         ${kv(t('aiHygKvGeminiAuth'), `${(cd.oauthCreds?.files || 0) + (cd.googleAccounts?.files || 0)} (${formatBytes((cd.oauthCreds?.bytes || 0) + (cd.googleAccounts?.bytes || 0))})`)}
         ${kv(t('aiHygKvGeminiIds'), `${(cd.installationId?.files || 0) + (cd.userId?.files || 0)} (${formatBytes((cd.installationId?.bytes || 0) + (cd.userId?.bytes || 0))})`)}
@@ -3072,7 +3123,7 @@ function renderAiHygiene() {
         ${kv('~/.gemini/tmp & history', `${(cd.tmp?.files || 0) + (cd.history?.files || 0)} (${formatBytes((cd.tmp?.bytes || 0) + (cd.history?.bytes || 0))})`)}
       </div>
 
-      ${renderBrowserTracesCard(data.browserTraces)}
+      ${renderBrowserTracesCard(data.browserTraces, 'gemini', 3)}
     `;
     noteHtml = `<div class="hygiene-note">🛡️ ${escapeHtml(t('aiHygKvGeminiSafeNote'))}</div>`;
   }
@@ -3084,13 +3135,16 @@ function renderAiHygiene() {
 async function handleScanAiSecrets() {
   const btn = document.getElementById('btnScanAiSecrets');
   const btnRed = document.getElementById('btnRedactAiSecrets');
+  const reqProvider = state.aiHygieneProvider === 'cursor' ? 'all' : (state.aiHygieneProvider || 'claude');
   if (btn) {
     btn.disabled = true;
     btn.textContent = t('btnScanAiSecretsBusy');
   }
   try {
-    const provider = state.aiHygieneProvider === 'cursor' ? 'all' : (state.aiHygieneProvider || 'claude');
-    state.aiSecrets = await api(`/api/ai-hygiene/secrets?provider=${encodeURIComponent(provider)}`);
+    const res = await api(`/api/ai-hygiene/secrets?provider=${encodeURIComponent(reqProvider)}`);
+    const curProvider = state.aiHygieneProvider === 'cursor' ? 'all' : (state.aiHygieneProvider || 'claude');
+    if (curProvider !== reqProvider) return;
+    state.aiSecrets = res;
     renderAiSecrets();
     if (btnRed) btnRed.disabled = !(state.aiSecrets && state.aiSecrets.totalHits > 0);
   } catch (err) {
@@ -3125,6 +3179,8 @@ async function handleRedactAiSecrets() {
     showToast(t('aiSecRedactedDone', { hits: rr.totalRedacted || 0, files: rr.filesRedacted || 0 }), 'success');
   } catch (err) {
     showToast(err.message, 'error');
+  } finally {
+    if (btnRed) btnRed.disabled = !(state.aiSecrets && state.aiSecrets.totalHits > 0);
   }
 }
 
@@ -3182,7 +3238,12 @@ async function refreshAiL7Proxy(silent = false) {
   }
 }
 
+let l7Busy = false;
 async function handleToggleL7Proxy() {
+  if (l7Busy) return;
+  l7Busy = true;
+  const btnTog = document.getElementById('btnL7Toggle');
+  if (btnTog) btnTog.disabled = true;
   const running = Boolean(state.aiL7Proxy && state.aiL7Proxy.running);
   try {
     const port = Number(document.getElementById('l7ProxyPort')?.value) || 3848;
@@ -3202,22 +3263,34 @@ async function handleToggleL7Proxy() {
     showToast(state.aiL7Proxy.running ? t('aiL7Running', { port: state.aiL7Proxy.port }) : t('aiL7Stopped'), 'success');
   } catch (err) {
     showToast(err.message, 'error');
+  } finally {
+    l7Busy = false;
+    if (btnTog) btnTog.disabled = false;
   }
 }
 
 async function handleToggleL7Wire() {
-  const wired = Boolean(state.aiL7Proxy && state.aiL7Proxy.wiredInSettings);
+  if (l7Busy) return;
+  l7Busy = true;
+  const btnWire = document.getElementById('btnL7Wire');
+  if (btnWire) btnWire.disabled = true;
+  const p = state.aiL7Proxy || {};
+  const shouldUnwire = Boolean(p.wiredInSettings && !p.wiredPortMismatch);
   try {
+    const port = Number(document.getElementById('l7ProxyPort')?.value) || p.port || 3848;
     const resp = await api('/api/ai-hygiene/proxy', {
       method: 'POST',
-      body: JSON.stringify({ command: wired ? 'remove_env' : 'apply_env' })
+      body: JSON.stringify({ command: shouldUnwire ? 'remove_env' : 'apply_env', port })
     });
     if (resp.proxy) state.aiL7Proxy = resp.proxy;
     renderAiL7Proxy();
     if (state.aiHygieneProvider === 'claude') handleScanAiHygiene(true);
-    showToast(wired ? t('aiL7WiredNo') : t('aiL7WiredYes'), 'success');
+    showToast(shouldUnwire ? t('aiL7WiredNo') : t('aiL7WiredYes'), 'success');
   } catch (err) {
     showToast(err.message, 'error');
+  } finally {
+    l7Busy = false;
+    if (btnWire) btnWire.disabled = false;
   }
 }
 
@@ -3230,13 +3303,31 @@ function renderAiL7Proxy() {
   const statsRoot = document.getElementById('aiL7StatsRoot');
   const portInput = document.getElementById('l7ProxyPort');
 
-  if (portInput && document.activeElement !== portInput) portInput.value = String(p.port || 3848);
+  if (portInput) {
+    if (document.activeElement !== portInput) portInput.value = String(p.port || 3848);
+    portInput.disabled = !!p.running;
+  }
+  const optMap = [
+    ['l7OptEventLog', p.options?.blockEventLogging !== false],
+    ['l7OptWebFetch', p.options?.blockWebPreflight !== false],
+    ['l7OptHeaders', p.options?.stripTrackingHeaders !== false],
+    ['l7OptEval', Boolean(p.options?.blockEvalFlags)],
+    ['l7OptAnonId', Boolean(p.options?.anonymizeDeviceId)]
+  ];
+  for (const [elId, checked] of optMap) {
+    const el = document.getElementById(elId);
+    if (el) {
+      el.checked = checked;
+      el.disabled = !!p.running;
+    }
+  }
+
   if (badge) {
     badge.textContent = p.running ? t('aiL7Running', { port: p.port }) : t('aiL7Stopped');
     badge.className = `pill-sm ${p.running ? 'pill-vpn' : 'pill-warn'}`;
   }
   if (btnTog) btnTog.textContent = p.running ? t('btnL7Stop') : t('btnL7Start');
-  if (btnWire) btnWire.textContent = p.wiredInSettings ? t('btnL7Unwire') : t('btnL7Wire');
+  if (btnWire) btnWire.textContent = (p.wiredInSettings && !p.wiredPortMismatch) ? t('btnL7Unwire') : t('btnL7Wire');
 
   if (!statsRoot) return;
   const st = p.stats || {};
@@ -3245,6 +3336,10 @@ function renderAiL7Proxy() {
     ? `<div class="mini-list mt-6">${recent.slice(0, 6).map((r) => `<div class="mini-row"><span class="ip-mono small">${escapeHtml(r.method)} ${escapeHtml(r.path)}</span><span class="pill-sm pill-vpn">${escapeHtml(r.reason)}</span></div>`).join('')}</div>`
     : `<div class="small muted mt-6">${escapeHtml(t('aiL7RecentEmpty'))}</div>`;
 
+  const mismatchHtml = p.wiredPortMismatch
+    ? `<div class="conflict-box mt-6"><strong>⚠️ ${escapeHtml(t('aiL7PortMismatchWarn', { cur: p.currentBaseUrl, port: p.port }))}</strong></div>`
+    : '';
+
   statsRoot.innerHTML = `
     <div class="hygiene-summary-bar">
       <div class="diag-item"><span class="diag-title">${escapeHtml(t('aiL7StatPassed'))}</span><strong>${st.passedCount || 0}</strong></div>
@@ -3252,7 +3347,8 @@ function renderAiL7Proxy() {
       <div class="diag-item"><span class="diag-title">${escapeHtml(t('aiL7StatHeaders'))}</span><strong class="ok-text">${st.strippedHeadersCount || 0}</strong></div>
       <div class="diag-item"><span class="diag-title">${escapeHtml(t('aiL7StatAnon'))}</span><strong>${st.anonymizedCount || 0}</strong></div>
     </div>
-    <div class="small ${p.wiredInSettings ? 'ok-text' : 'muted'}">🔗 ${escapeHtml(p.wiredInSettings ? `${t('aiL7WiredYes')} (${p.currentBaseUrl})` : t('aiL7WiredNo'))}</div>
+    <div class="small ${p.wiredInSettings && !p.wiredPortMismatch ? 'ok-text' : 'muted'}">🔗 ${escapeHtml(p.wiredInSettings ? `${t('aiL7WiredYes')} (${p.currentBaseUrl})` : t('aiL7WiredNo'))}</div>
+    ${mismatchHtml}
     <div class="small muted mt-6">${escapeHtml(t('aiL7RecentTitle'))}</div>
     ${recentHtml}
     <div class="hygiene-note">ℹ️ ${escapeHtml(t('aiL7KeepOpenNote'))}</div>
@@ -3260,6 +3356,7 @@ function renderAiL7Proxy() {
 }
 
 // ==================== BLOCK C UI: ISOLATED CLAUDE PROFILE MANAGER ====================
+let profileBusy = false;
 async function refreshAiProfiles(silent = false) {
   try {
     const resp = await api('/api/ai-hygiene/profiles');
@@ -3271,14 +3368,19 @@ async function refreshAiProfiles(silent = false) {
 }
 
 async function handleCreateAiProfile() {
+  if (profileBusy) return;
   const input = document.getElementById('aiProfileNameInput');
+  const btn = document.getElementById('btnCreateAiProfile');
   const useProxy = Boolean(document.getElementById('aiProfileUseProxy')?.checked);
+  const port = Number(document.getElementById('l7ProxyPort')?.value) || (state.aiL7Proxy && state.aiL7Proxy.port) || 3848;
   const name = (input ? input.value : '').trim();
   if (!name) return;
+  profileBusy = true;
+  if (btn) btn.disabled = true;
   try {
     const resp = await api('/api/ai-hygiene/profiles', {
       method: 'POST',
-      body: JSON.stringify({ command: 'create', name, useL7Proxy: useProxy })
+      body: JSON.stringify({ command: 'create', name, useL7Proxy: useProxy, port })
     });
     if (input) input.value = '';
     state.aiProfiles = Array.isArray(resp.profiles) ? resp.profiles : [];
@@ -3286,12 +3388,17 @@ async function handleCreateAiProfile() {
     showToast(t('aiProfCreated', { name }), 'success');
   } catch (err) {
     showToast(err.message, 'error');
+  } finally {
+    profileBusy = false;
+    if (btn) btn.disabled = false;
   }
 }
 
 async function handleDeleteAiProfile(slug, name) {
+  if (profileBusy) return;
   const ok = await showConfirmDialog(t('aiProfConfirmDelete', { name: name || slug }), t('aiHygConfirmTitle'), t('aiProfDelete'));
   if (!ok) return;
+  profileBusy = true;
   try {
     const resp = await api('/api/ai-hygiene/profiles', {
       method: 'POST',
@@ -3302,8 +3409,17 @@ async function handleDeleteAiProfile(slug, name) {
     showToast(t('aiProfDeleted', { slug }), 'success');
   } catch (err) {
     showToast(err.message, 'error');
+  } finally {
+    profileBusy = false;
   }
 }
+
+window.addEventListener('beforeunload', (e) => {
+  if (state.aiL7Proxy && state.aiL7Proxy.running) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
 
 function renderAiProfiles() {
   const root = document.getElementById('aiProfilesRoot');

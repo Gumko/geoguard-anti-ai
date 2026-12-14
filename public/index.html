@@ -408,10 +408,12 @@
           <button type="button" id="btnScanAiHygiene" class="btn btn-primary" data-i18n="btnScanAiHygiene">🔍 Scan Traces</button>
           <button type="button" class="btn btn-secondary" data-ai-action="harden_settings" data-i18n="btnClaudeHardenSettings">🛡️ Harden Settings</button>
           <button type="button" class="btn btn-secondary claude-only-action" data-ai-action="harden_strict" data-i18n="btnClaudeHardenStrict">🔒 Strict Privacy Mode</button>
+          <button type="button" id="btnClaudePrivacyHook" class="btn btn-secondary claude-only-action" data-ai-action="install_privacy_hook" data-i18n="btnClaudePrivacyHookInstall">🛡️ Install PreToolUse Guard</button>
           <button type="button" class="btn btn-secondary" data-ai-action="clean_telemetry_ids" data-i18n="btnClaudeCleanTelemetry">🧹 Reset Telemetry &amp; Device IDs</button>
           <button type="button" class="btn btn-secondary" data-ai-action="clean_sessions_history" data-i18n="btnClaudeCleanSessions">📝 Wipe Session History</button>
           <button type="button" class="btn btn-secondary claude-only-action" data-ai-action="clean_cowork_vm" data-i18n="btnClaudeCleanCowork">💾 Wipe Cowork VM</button>
           <button type="button" class="btn btn-secondary claude-only-action" data-ai-action="clean_wsl_traces" data-i18n="btnClaudeCleanWsl">🐧 Clean WSL2 Traces</button>
+          <button type="button" id="btnClaudeResetMsix" class="btn btn-secondary claude-only-action" data-ai-action="reset_msix_package" data-i18n="btnClaudeResetMsix">♻️ Reset MSIX (Helium)</button>
           <button type="button" class="btn btn-danger-outline" data-ai-action="full_account_reset" data-i18n="btnClaudeFullReset">☢️ Full Account &amp; Trace Reset</button>
         </div>
 
@@ -513,7 +515,7 @@
   <div id="aboutModal" class="modal-backdrop hidden">
     <div class="modal-box">
       <div class="modal-head">
-        <h2><span data-i18n="aboutTitle">ℹ️ About GeoGuard Anti-AI</span> <span id="aboutVersionTag" class="ver-tag">v1.2.0</span></h2>
+        <h2><span data-i18n="aboutTitle">ℹ️ About GeoGuard Anti-AI</span> <span id="aboutVersionTag" class="ver-tag">v1.2.1</span></h2>
         <button id="btnCloseAbout" class="btn-xs" data-i18n="btnClose">✕ Close</button>
       </div>
       <p class="small mb-10" style="color:var(--accent);font-weight:600;" data-i18n="subtitle">Windows geolocation leak, browser, network & AI telemetry audit</p>

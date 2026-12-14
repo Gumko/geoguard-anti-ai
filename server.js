@@ -10,7 +10,7 @@ try {
     if (mergedCas.length > 0) tls.setDefaultCACertificates(mergedCas);
   }
 } catch (_) {}
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const GITHUB_REPO = 'Gumko/geoguard-anti-ai';
 const os = require('os');
 const path = require('path');
@@ -344,7 +344,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, status);
       }
       if (cmd === 'apply_env') {
-        const result = await applyL7ProxyEnv(true);
+        const result = await applyL7ProxyEnv(true, body.port);
         return sendJson(res, 200, result);
       }
       if (cmd === 'remove_env') {
@@ -362,11 +362,11 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const cmd = String(body.command || 'create');
       if (cmd === 'create') {
-        const result = createClaudeProfile(body.name || '', { useL7Proxy: Boolean(body.useL7Proxy) });
+        const result = await createClaudeProfile(body.name || '', { useL7Proxy: Boolean(body.useL7Proxy), port: body.port });
         return sendJson(res, 200, result);
       }
       if (cmd === 'delete') {
-        const result = deleteClaudeProfile(body.slug || '');
+        const result = await deleteClaudeProfile(body.slug || '');
         return sendJson(res, 200, result);
       }
       return sendJson(res, 400, { error: 'Unknown profile command' });
@@ -589,7 +589,7 @@ function scheduleShutdownIfClosed() {
 // and only use a generous 30-minute watchdog for crash recovery.
 if (isSea && !process.argv.includes('--no-browser')) {
   setInterval(() => {
-    if (hasSeenClient && Date.now() - lastPingAt > 1800000) {
+    if (hasSeenClient && !getL7ProxyStatus().running && Date.now() - lastPingAt > 1800000) {
       isShuttingDown = true;
       stopL7Proxy().catch(() => {});
       server.close(() => process.exit(0));
